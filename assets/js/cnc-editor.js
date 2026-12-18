@@ -2,6 +2,11 @@
 'use strict';
 const $=id=>document.getElementById(id),canvas=$('editor-canvas'),g=canvas.getContext('2d'),items=[];let selected=-1,drag=null,cut_mode=null;
 const change=()=>document.dispatchEvent(new Event('cnc-editor-change'));
+ // Both supported boards fit within the fixed 1000×700 editor at 1.25 mm/unit.
+ const fixedMmPerUnit=1.25;
+ function extent(){if(!items.length)return null;const b=items.map(itemBounds),x=Math.min(...b.map(v=>v.x)),y=Math.min(...b.map(v=>v.y));return {x,y,w:Math.max(...b.map(v=>v.x+v.w))-x,h:Math.max(...b.map(v=>v.y+v.h))-y};}
+ function drawBoard(){const [bw,bh]=$('bed').value.split('x').map(Number),w=bw/fixedMmPerUnit,h=bh/fixedMmPerUnit;g.save();g.fillStyle='#edf5ed';g.fillRect(0,0,w,h);g.strokeStyle='#467d6b';g.lineWidth=2;g.strokeRect(0,0,w,h);g.fillStyle='#356454';g.font='16px sans-serif';g.textAlign='left';g.fillText(bw+' × '+bh+' mm',10,22);g.restore();}
+ function normalizeScale(width,inkWidth){const b=extent();if(!b)return;const k=width/((inkWidth||b.w)*fixedMmPerUnit);if(!Number.isFinite(k)||k<=0||b.w*k>1000||b.h*k>700)throw new Error('Oblik je prevelik za prikaz table u fiksnoj razmeri. Smanji širinu oblika.');const [bw,bh]=$('bed').value.split('x').map(n=>Number(n)/fixedMmPerUnit);const x=Math.max(0,Math.min(b.x,bw-b.w*k)),y=Math.max(0,Math.min(b.y,bh-b.h*k));for(const item of items){item.x=x+(item.x-b.x)*k;item.y=y+(item.y-b.y)*k;item.w*=k;item.h*=k;}draw();}
 function itemBounds(editor_item){
  const editor_radians=(editor_item.angle||0)*Math.PI/180;
  const editor_width=Math.abs(editor_item.w*Math.cos(editor_radians))+Math.abs(editor_item.h*Math.sin(editor_radians));
@@ -37,7 +42,7 @@ function itemHit(editor_item,editor_point){
  const img=editor_item.image;
  return !img||img.getContext('2d').getImageData(Math.floor(editor_x*img.width/editor_item.w),Math.floor(editor_y*img.height/editor_item.h),1,1).data[3]>=128;
 }
-function draw(){g.clearRect(0,0,1000,700);paint(g);const e=items[selected];if(e){g.strokeStyle='#e56740';g.lineWidth=2;g.setLineDash([8,5]);const editor_bounds=itemBounds(e);g.strokeRect(editor_bounds.x,editor_bounds.y,editor_bounds.w,editor_bounds.h);g.setLineDash([]);g.fillStyle='#e56740';g.fillRect(editor_bounds.x+editor_bounds.w-7,editor_bounds.y+editor_bounds.h-7,14,14);}else if(!items.length){g.fillStyle='#64756b';g.font='22px sans-serif';g.textAlign='center';g.fillText('Dodaj trenutni oblik, pa postolje.',500,340);}
+function draw(){g.clearRect(0,0,1000,700);if($('fixed-scale').checked)drawBoard();paint(g);const e=items[selected];if(e){g.strokeStyle='#e56740';g.lineWidth=2;g.setLineDash([8,5]);const editor_bounds=itemBounds(e);g.strokeRect(editor_bounds.x,editor_bounds.y,editor_bounds.w,editor_bounds.h);g.setLineDash([]);g.fillStyle='#e56740';g.fillRect(editor_bounds.x+editor_bounds.w-7,editor_bounds.y+editor_bounds.h-7,14,14);}else if(!items.length){g.fillStyle='#64756b';g.font='22px sans-serif';g.textAlign='center';g.fillText('Dodaj trenutni oblik, pa postolje.',500,340);}
  $('editor-list').replaceChildren();items.forEach((e,i)=>{const o=document.createElement('option');o.value=i;o.textContent=e.name;$('editor-list').append(o);});$('editor-list').value=selected;
  for(const key of ['x','y','w','h']){$('editor-'+key).disabled=!e;if(e)$('editor-'+key).value=Math.round(e[key]);}
  $('editor-angle').disabled=!e;$('editor-angle').value=e?(e.angle||0):0;
@@ -197,7 +202,7 @@ canvas.addEventListener('pointermove',event=>{
   if(selection?.id===event.pointerId)previewSelection(point(event));
   return;
  }
- if(cut_mode){draw();const editor_point=point(event);g.strokeStyle='#c33';g.lineWidth=1;g.setLineDash([6,4]);g.beginPath();if(cut_mode==='horizontal'){g.moveTo(0,editor_point.y);g.lineTo(1000,editor_point.y);}else{g.moveTo(editor_point.x,0);g.lineTo(editor_point.x,700);}g.stroke();g.setLineDash([]);return;}if(!drag)return;const p=point(event),e=items[selected],dx=p.x-drag.p.x,dy=p.y-drag.p.y;if(drag.mode==='move'){e.x=drag.initial.x+dx;e.y=drag.initial.y+dy;}else{e.w=drag.initial.w+dx;e.h=drag.initial.h+dy;}constrain(e);draw();});
+ if(cut_mode){draw();const editor_point=point(event);g.strokeStyle='#c33';g.lineWidth=1;g.setLineDash([6,4]);g.beginPath();if(cut_mode==='horizontal'){g.moveTo(0,editor_point.y);g.lineTo(1000,editor_point.y);}else{g.moveTo(editor_point.x,0);g.lineTo(editor_point.x,700);}g.stroke();g.setLineDash([]);return;}if(!drag)return;const p=point(event),e=items[selected],dx=p.x-drag.p.x,dy=p.y-drag.p.y;if(drag.mode==='move'){e.x=drag.initial.x+dx;e.y=drag.initial.y+dy;}else{e.w=drag.initial.w+dx;e.h=drag.initial.h+dy;}constrain(e);draw();document.dispatchEvent(new Event('cnc-editor-drag-preview'));});
 function finish(){if(drag){drag=null;change();}}canvas.addEventListener('pointerup',finish);canvas.addEventListener('pointercancel',finish);canvas.addEventListener('lostpointercapture',finish);
 canvas.addEventListener('keydown',event=>{if(event.key==='Escape'){cancelCut();return;}const e=items[selected];if(!e)return;const d=event.shiftKey?10:1;if(event.key==='ArrowLeft')e.x-=d;else if(event.key==='ArrowRight')e.x+=d;else if(event.key==='ArrowUp')e.y-=d;else if(event.key==='ArrowDown')e.y+=d;else return;event.preventDefault();constrain(e);draw();change();});
 const fontString=value=>{const [weight,family]=value.split('|');return weight+' 720px '+family;};
@@ -262,7 +267,7 @@ $('editor-frame').addEventListener('click',()=>{try{
  constrain(editor_frame);add(editor_frame);$('editor-connection').value='auto';change();
  $('editor-note').textContent='Ljubičasti kvadrat je linija reza, bez ispune. Postavi ga preko crteža i dupliraj za podelu na komade. Rez uklanja usku traku prema rezoluciji obrade.';
 }catch(editor_error){$('editor-note').textContent=editor_error.message;}});
-window.CNCEditor={snapshotImage,cropImage,shapeImage(editor_recipe){
+window.CNCEditor={extent,normalizeScale,fixedMmPerUnit,redraw:draw,snapshotImage,cropImage,shapeImage(editor_recipe){
  if(!['rect','ellipse'].includes(editor_recipe.shape)||![editor_recipe.w,editor_recipe.h].every(editor_value=>Number.isFinite(editor_value)&&editor_value>0&&editor_value<=1000))throw new Error('Neispravan oblik.');
  const editor_canvas=document.createElement('canvas');editor_canvas.width=Math.ceil(editor_recipe.w);editor_canvas.height=Math.ceil(editor_recipe.h);paintItem(editor_canvas.getContext('2d'),{kind:editor_recipe.shape,x:0,y:0,w:editor_recipe.w,h:editor_recipe.h});return editor_canvas;
 },letterImage(letter,fontValue){return letterImage(letter,fontString(fontValue));},splitImage,

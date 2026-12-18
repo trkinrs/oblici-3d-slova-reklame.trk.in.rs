@@ -173,12 +173,25 @@ function setupCosts(){
  return {refresh,read,restore};
 }
 const costs=setupCosts();
+ let fixedInitialized=false;
+ function syncFixedScale(normalize=true){const enabled=$('fixed-scale').checked,b=CNCEditor.extent(),active=enabled&&$('editor-use').checked&&!!b;
+  $('fixed-scale-note').hidden=!enabled;
+  $('width').readOnly=active;
+  if(!enabled||!b)fixedInitialized=false;
+  if(active){if(!fixedInitialized&&normalize){try{const {editorWidth}=makeMask(true,true);CNCEditor.normalizeScale(Number($('width').value),editorWidth);fixedInitialized=true;}catch(error){$('fixed-scale').checked=false;$('width').readOnly=false;$('fixed-scale-note').hidden=true;CNCEditor.redraw();status(error.message,true);return false;}}if(fixedInitialized)$('width').value=Number((CNCEditor.extent().w*CNCEditor.fixedMmPerUnit).toFixed(3));}
+  CNCEditor.redraw();return true;
+ }
+ $('fixed-scale').addEventListener('change',()=>{fixedInitialized=false;if(!syncFixedScale()){invalidate();updateUrl();return;}invalidate();scheduleGenerate();});
+ $('bed').addEventListener('input',()=>CNCEditor.redraw());
+ document.addEventListener('cnc-editor-drag-preview',()=>{if(fixedInitialized&&$('fixed-scale').checked&&$('editor-use').checked){const b=CNCEditor.extent();if(b)$('width').value=Number((b.w*CNCEditor.fixedMmPerUnit).toFixed(3));}});
 
 function invalidate(){clearTimeout(autoTimer);if(!gcodeFile)clearGcode();result=null;costs.refresh();raster=null;$('confirm').checked=false;$('confirm').disabled=true;$('download').disabled=true;$('progress').disabled=true;$('stats').replaceChildren();$('code').textContent='Generiši novu putanju.';$('code-line-count').textContent='(0 linija)';draw();}
 function draw(){
  ctx.clearRect(0,0,canvas.width,canvas.height);
  if(!result){ctx.fillStyle='#82978c';ctx.font='22px sans-serif';ctx.textAlign='center';ctx.fillText(source?'Slika je učitana. Generiši putanju.':'Tvoja sledeća ideja počinje ovde.',550,380);return;}
- const fit=Math.min(980/result.totalX,640/result.totalY),ox=(1100-result.totalX*fit)/2,oy=(760-result.totalY*fit)/2;
+ const [bedX,bedY]=$('bed').value.split('x').map(Number),showBoard=$('fixed-scale').checked&&!result.copies,viewX=showBoard?bedX:result.totalX,viewY=showBoard?bedY:result.totalY;
+  const fit=Math.min(980/viewX,640/viewY),ox=(1100-viewX*fit)/2,oy=(760-viewY*fit)/2;
+  if(showBoard){ctx.fillStyle='#edf5ed';ctx.fillRect(ox,oy,viewX*fit,viewY*fit);ctx.strokeStyle='#467d6b';ctx.lineWidth=2;ctx.strokeRect(ox,oy,viewX*fit,viewY*fit);ctx.fillStyle='#356454';ctx.font='13px sans-serif';ctx.textAlign='left';ctx.fillText(bedX+' × '+bedY+' mm',ox+8,oy+viewY*fit-8);}
  const point=p=>({x:ox+p.x*fit,y:oy+(result.direction==='down'?-p.y:result.totalY-p.y)*fit});
  if($('show-image').checked && raster){ctx.globalAlpha=.2;ctx.imageSmoothingEnabled=true;const m=result.pad*result.scale;for(const p of result.placements||[{x:0,y:0}])ctx.drawImage(raster,ox+(p.x+m)*fit,oy+(result.direction==='down'?p.y+m:result.totalY-p.y-m-result.shapeHeight)*fit,raster.width*result.scale*fit,raster.height*result.scale*fit);ctx.globalAlpha=1;}
  ctx.strokeStyle='#c6d2c8';ctx.lineWidth=1;ctx.strokeRect(ox,oy,result.totalX*fit,result.totalY*fit);
@@ -261,7 +274,7 @@ function removeSpecks(mask,w,h,limit){
   if(tail<=limit){for(let i=0;i<tail;i++)mask[queue[i]]=0;removed++;}
  }return removed;
 }
-function makeMask(useEditor=true){
+function makeMask(useEditor=true,measureOnly=false){
  const editing=useEditor&&$('editor-use').checked;if(editing)outlineNote='';const prepared=editing?CNCEditor.render():prepareOutline(),normalized=editing||prepared!==source;
  const resolution=Number($('resolution').value),factor=Math.min(1,resolution/Math.max(prepared.width,prepared.height)),w=Math.max(1,Math.round(prepared.width*factor)),h=Math.max(1,Math.round(prepared.height*factor));
  const c=document.createElement('canvas');c.width=w;c.height=h;const cx=c.getContext('2d',{willReadFrequently:true});cx.fillStyle='white';cx.fillRect(0,0,w,h);cx.drawImage(prepared,0,0,w,h);
@@ -283,13 +296,16 @@ function makeMask(useEditor=true){
  if(removed){outlineNote+='Uklonjeno sitnih tačaka: '+removed+'. ';minX=w;minY=h;maxX=maxY=-1;for(let y=0;y<h;y++)for(let x=0;x<w;x++)if(mask[y*w+x]){minX=Math.min(minX,x);minY=Math.min(minY,y);maxX=Math.max(maxX,x);maxY=Math.max(maxY,y);}}
  if(maxX<0)throw new Error('Nenađeni oblici: promeni prag ili obrni boje.');
  const originalWidth=maxX-minX+1,originalHeight=maxY-minY+1;
+  if(measureOnly)return {editorWidth:originalWidth*prepared.width/(2*w)};
+  const fixedWidth=editing&&$('fixed-scale').checked&&fixedInitialized?originalWidth*CNCEditor.fixedMmPerUnit*prepared.width/(2*w):null;
+  if(fixedWidth!==null)$('width').value=Number(fixedWidth.toFixed(3));
  if(useEditor&&$('cost-led').checked){
-  [minX,minY,maxX,maxY]=insetMask(mask,w,minX,minY,originalWidth,maxY-minY+1,Number($('width').value)/originalWidth);
+  [minX,minY,maxX,maxY]=insetMask(mask,w,minX,minY,originalWidth,maxY-minY+1,(fixedWidth??Number($('width').value))/originalWidth);
  }
  const W=maxX-minX+1,H=maxY-minY+1,cropped=new Uint8Array(W*H);raster=document.createElement('canvas');raster.width=W;raster.height=H;const rc=raster.getContext('2d'),pixels=rc.createImageData(W,H);
  for(let y=0;y<H;y++)for(let x=0;x<W;x++){const i=y*W+x;cropped[i]=mask[(y+minY)*w+x+minX];if(cropped[i]){pixels.data[i*4]=24;pixels.data[i*4+1]=61;pixels.data[i*4+2]=56;pixels.data[i*4+3]=255;}}
  if(editing&&$('editor-connection').value==='manual'){let components=0;const seen=new Uint8Array(cropped.length),queue=new Int32Array(cropped.length);for(let start=0;start<cropped.length;start++){if(!cropped[start]||seen[start])continue;if(++components>1)throw new Error('Elementi u editoru nisu spojeni u jedan komad. Pomeri ih tako da se oblik i postolje preklapaju.');let head=0,tail=1;queue[0]=start;seen[start]=1;while(head<tail){const i=queue[head++],x=i%W;for(const j of [x>0?i-1:-1,x<W-1?i+1:-1,i>=W?i-W:-1,i<W*(H-1)?i+W:-1])if(j>=0&&cropped[j]&&!seen[j]){seen[j]=1;queue[tail++]=j;}}}}
- rc.putImageData(pixels,0,0);return {mask:cropped,w:W,h:H,originalWidth,originalHeight};
+ rc.putImageData(pixels,0,0);return {mask:cropped,w:W,h:H,originalWidth,originalHeight,fixedWidth};
 }
 $('generate').addEventListener('click',()=>{
  clearTimeout(autoTimer);
@@ -297,7 +313,8 @@ $('generate').addEventListener('click',()=>{
  try{
   const options={};for(const id of ['width','margin','feed','heat']){if(!$(id).checkValidity())throw new Error('Proveri opseg polja: '+$(id).parentElement.firstChild.textContent);options[id]=Number($(id).value);}
   [options.bedX,options.bedY]=$('bed').value.split('x').map(Number);
-  options.endPosition='top-right';options.positioning='relative';options.direction='down';options.segmentLength=Number($('segment-length').value);options.sheet=$('sheet').value==='board'?$('bed').value:'none';options.copies=Number($('copies').value);options.copyGap=Number($('copy-gap').value);options.packagingFrame=$('packaging-frame').checked;options.frameShape=$('frame-shape').value;options.route=$('route').value;options.smoothing=Number($('smoothing').value);const {mask,w,h,originalWidth,originalHeight}=makeMask();
+  options.endPosition='top-right';options.positioning='relative';options.direction='down';options.segmentLength=Number($('segment-length').value);options.sheet=$('sheet').value==='board'?$('bed').value:'none';options.copies=Number($('copies').value);options.copyGap=Number($('copy-gap').value);options.packagingFrame=$('packaging-frame').checked;options.frameShape=$('frame-shape').value;options.route=$('route').value;options.smoothing=Number($('smoothing').value);const {mask,w,h,originalWidth,originalHeight,fixedWidth}=makeMask();
+  if(fixedWidth!==null)options.width=fixedWidth;
   const backing={
    width:Math.ceil(options.width+2*options.margin),
    height:Math.ceil(options.width*originalHeight/originalWidth+2*options.margin)
@@ -317,7 +334,7 @@ $('generate').addEventListener('click',()=>{
   if($('cost-led').checked)stats.unshift([result.shapeWidth.toFixed(1)+' × '+result.shapeHeight.toFixed(1),'mm · distancer bez margina']);
   if(result.copies)stats.unshift([result.copies+' / '+result.capacity,'kopija / kapacitet ploče']);
   for(const [value,label] of stats){const box=document.createElement('div'),b=document.createElement('b'),small=document.createElement('small');b.textContent=value;small.textContent=label;box.append(b,small);$('stats').append(box);}
-  status(outlineNote+result.routeNote+'Povezana putanja je spremna: '+result.count+' kontura, '+result.moves.length+' tačaka. Rezolucija '+result.scale.toFixed(3)+' mm/px. Zaglađivanje '+(result.smoothing*result.scale).toFixed(3)+' mm ('+result.originalPoints+' → '+result.moves.length+' tačaka). Pregledaj narandžaste ulaze i simulaciju.');draw();
+  updateUrl();status(outlineNote+result.routeNote+'Povezana putanja je spremna: '+result.count+' kontura, '+result.moves.length+' tačaka. Rezolucija '+result.scale.toFixed(3)+' mm/px. Zaglađivanje '+(result.smoothing*result.scale).toFixed(3)+' mm ('+result.originalPoints+' → '+result.moves.length+' tačaka). Pregledaj narandžaste ulaze i simulaciju.');draw();
  }catch(error){invalidate();status(error.message,true);}
 });
 $('file').addEventListener('change',async()=>{
@@ -347,7 +364,7 @@ function upgradeBoard(settings,xps){
  if(!settings.bed)settings.bed=xps||['1200x600','1250x600'].includes(settings.sheet)?'1250x600':'1000x500';
  if(['1000x500','1200x600','1250x600'].includes(settings.sheet))settings.sheet='board';
 }
-const shareIds=['source-mode','text-input','text-font','text-spacing','threshold','invert','inset','width','margin','feed','heat','bed','smoothing','segment-length','route','packaging-frame','frame-shape','sheet','copies','copy-gap','specks','image-treatment','editor-connection','editor-use','auto-generate'];
+const shareIds=['source-mode','text-input','text-font','text-spacing','threshold','invert','inset','width','margin','feed','heat','bed','fixed-scale','smoothing','segment-length','route','packaging-frame','frame-shape','sheet','copies','copy-gap','specks','image-treatment','editor-connection','editor-use','auto-generate'];
 const isDefault=el=>el.type==='checkbox'?el.checked===el.defaultChecked:el.tagName==='SELECT'?[...el.options].every(o=>o.selected===o.defaultSelected):el.value===el.defaultValue;
 let restoring=false;
 function shareUrl(){const params=new URLSearchParams();for(const id of shareIds){const el=$(id);if(!isDefault(el))params.set(id,el.type==='checkbox'?(el.checked?'1':'0'):el.value);}
@@ -360,7 +377,7 @@ function shareUrl(){const params=new URLSearchParams();for(const id of shareIds)
 // While a shared link is being restored, keep its address intact.
 function updateUrl(){if(!restoring)history.replaceState(null,'',shareUrl().url);}
 for(const id of shareIds)$(id).addEventListener(id==='source-mode'||$(id).type==='checkbox'?'change':'input',updateUrl);
-document.addEventListener('cnc-editor-change',updateUrl);
+document.addEventListener('cnc-editor-change',()=>{if(!restoring)syncFixedScale();updateUrl();});
 
 // Rebuild an editor element from its recipe: text, single letter, gallery shape or a split part.
 async function buildRecipe(recipe){
@@ -407,6 +424,7 @@ async function restoreFromUrl(){const params=new URLSearchParams(location.search
    $('editor-note').textContent=failed<0?'Raspored iz linka nije mogao da se učita.':failed?'Raspored je učitan, ali '+failed+' element(a) nije moglo da se napravi ponovo.':'Raspored iz linka je učitan.';
   }
   if(params.has('editor-use'))$('editor-use').checked=params.get('editor-use')==='1';
+  fixedInitialized=$('fixed-scale').checked&&!!CNCEditor.extent();syncFixedScale(false);
   invalidate();scheduleGenerate();
  }finally{restoring=false;}
 }
@@ -491,6 +509,7 @@ function setupProjects(){
    if(p.settings.silhouette)p.settings['image-treatment']='outer';
    else if(p.settings['fill-interiors'])p.settings['image-treatment']='fill';
    upgradeBoard(p.settings,p.costs?.xps);
+   if(p.settings['fixed-scale']===undefined)p.settings['fixed-scale']=false;
    for(const id of fields){
     const el=$(id),v=p.settings[id];
     if(el.type==='checkbox'?typeof v!=='boolean':typeof v!=='string')throw new Error('Neispravno polje '+id);
@@ -527,7 +546,7 @@ function setupProjects(){
     const el=$(id);el[el.type==='checkbox'?'checked':'value']=p.settings[id];
    }
    source=image;$('filename').textContent=p.filename;
-   commit();costs.restore(p.settings.spacer?{...p.costs,led:true}:p.costs);syncMaterial();
+   commit();fixedInitialized=$('fixed-scale').checked&&!!CNCEditor.extent();syncFixedScale(false);costs.restore(p.settings.spacer?{...p.costs,led:true}:p.costs);syncMaterial();
    $('text-input').dispatchEvent(new Event('input'));loadTextFont();
    $('editor-note').textContent='Projekat je učitan. Izaberi element za uređivanje.';
    info.textContent='Učitano: '+file.name+' · Proveri dimenzije, grejanje i brzinu pre sečenja.';
