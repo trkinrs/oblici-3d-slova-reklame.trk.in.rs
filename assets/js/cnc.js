@@ -79,7 +79,19 @@ function setupCosts(){
  </div>
  <div id="cost-led-options" hidden>
  <small>Putanja je za distancer. Uvlačenje se meri od svake ivice, uključujući otvore. Tanki delovi mogu nestati. Za prednji oblik isključi LED opciju i generiši zaseban fajl.</small>
- <label>Izbor LED trake (24 V)<select id="cost-strip"></select></label>
+ <div style="margin:12px 0 6px"><strong>COB LED traka · 24 V</strong></div>
+ <div class="cost-options" role="radiogroup" aria-label="Boja trake">
+  <strong>Boja:</strong>
+  <label class="check"><input id="cost-color-bela" type="radio" name="cost-strip-color" value="bela"> Bela</label>
+  <label class="check"><input id="cost-color-zuta" type="radio" name="cost-strip-color" value="zuta" checked> Žuta</label>
+  <label class="check"><input id="cost-color-rgb" type="radio" name="cost-strip-color" value="rgb"> RGB</label>
+ </div>
+ <div class="cost-options" role="radiogroup" aria-label="Zaštita trake">
+  <strong>Tip:</strong>
+  <label class="check"><input id="cost-type-standard" type="radio" name="cost-strip-type" value="standard" checked> Obična</label>
+  <label class="check"><input id="cost-type-water" type="radio" name="cost-strip-type" value="water"> Vodootporna</label>
+ </div>
+ <small style="display:block;margin:6px 0">Nedostupne kombinacije nemaju proizvod u cenovniku.</small>
  <small id="cost-strip-info" style="display:block;overflow-wrap:anywhere"></small>
  <label class="check"><input id="cost-power" type="checkbox" checked> Uključi napajanje (24 V)</label>
  </div>
@@ -88,12 +100,23 @@ function setupCosts(){
  <small id="cost-note" hidden>Cene traka su prema ponudama prodavaca. Nabavka je uključena u cenu lemljenja i lepljenja. Kablovi se računaju posebno prema dužini LED trake. Dužina prati sve konture i kopije bez okvira i prelaza žice. Na snagu trake dodajemo ${prices.rezerva_procenat}% rezerve.</small></div>`;
  $('stats').after(panel);
  const field=id=>$('cost-'+id);
- for(const strip of strips){
-  const option=document.createElement('option');option.value=strip.id;
-  option.textContent=strip.radnja+' · '+strip.naziv+' · '+money(strip.din_m)+'/m';
-  field('strip').append(option);
+ const colors=['bela','zuta','rgb'];
+ const types=[['standard',false],['water',true]];
+ const colorField=color=>field('color-'+color),typeField=type=>field('type-'+type);
+ const currentColor=()=>colors.find(color=>colorField(color).checked);
+ const currentWater=()=>typeField('water').checked;
+ const selected=()=>strips.find(item=>item.boja===currentColor()&&(item.vodootporna===true)===currentWater());
+ function setStrip(strip){
+  for(const color of colors)colorField(color).checked=strip?.boja===color;
+  for(const [type,water] of types)typeField(type).checked=!!strip&&(strip.vodootporna===true)===water;
  }
- const selected=()=>strips.find(item=>item.id===field('strip').value)||strips[0];
+ function syncStrip(){
+  for(const color of colors)colorField(color).disabled=!strips.some(item=>item.boja===color);
+  const candidates=strips.filter(item=>item.boja===currentColor());
+  const strip=selected()||candidates[0]||strips[0];
+  setStrip(strip);
+  for(const [type,water] of types)typeField(type).disabled=!strips.some(item=>item.boja===strip?.boja&&(item.vodootporna===true)===water);
+ }
  let previous,estimate=null;
  function refresh(){
   if(previous!==result){
@@ -108,6 +131,7 @@ function setupCosts(){
    }
   }
 
+  syncStrip();
   const detail=field('detail'),total=field('total');
   detail.replaceChildren();
   const {led,finish,alubond,powerSupply}=read();
@@ -170,12 +194,13 @@ function setupCosts(){
  }
  panel.addEventListener('input',()=>{refresh();updateUrl();});
  function read(){
-  return {alubond:field('alubond').checked,finish:field('finish').checked,strip:field('strip').value,led:field('led').checked,powerSupply:field('power').checked};
+  return {alubond:field('alubond').checked,finish:field('finish').checked,strip:selected()?.id||'',led:field('led').checked,powerSupply:field('power').checked};
  }
  function restore(data){
   for(const key of ['alubond','led','finish'])field(key).checked=data?.[key]===true;
   field('power').checked=data?.powerSupply!==false;
-  field('strip').value=strips.some(item=>item.id===data?.strip)?data.strip:(strips[0]?.id||'');
+  const strip=strips.find(item=>item.id===data?.strip)||strips.find(item=>item.boja===data?.color&&(item.vodootporna===true)===(data?.water===true))||strips[0];
+  setStrip(strip);
   refresh();
  }
  refresh();
