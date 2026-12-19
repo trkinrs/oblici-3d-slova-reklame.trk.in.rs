@@ -85,7 +85,7 @@ function setupCosts(){
  </div>
  <div id="cost-detail" style="margin-top:14px"></div>
  <output id="cost-total" aria-live="polite" style="display:block;background:#183d38;color:white;padding:14px;border-radius:12px;margin:12px 0;font-size:22px;font-weight:700"></output>
- <small id="cost-note" hidden>Cene traka su iz AMI ponude sa PDV-om; nabavka i žice računaju se zasebno. Dužina prati sve konture i kopije bez okvira i prelaza žice. Na snagu trake dodajemo ${prices.rezerva_procenat}% rezerve.</small></div>`;
+ <small id="cost-note" hidden>Cene traka su iz AMI ponude sa PDV-om. Nabavka je uključena u cenu lemljenja i lepljenja. Kablovi se računaju posebno prema dužini LED trake. Dužina prati sve konture i kopije bez okvira i prelaza žice. Na snagu trake dodajemo ${prices.rezerva_procenat}% rezerve.</small></div>`;
  $('stats').after(panel);
  const field=id=>$('cost-'+id);
  for(const strip of strips){
@@ -143,10 +143,10 @@ function setupCosts(){
   if(!led){total.textContent='Ukupno '+money(sum);return;}
   if(!strip){total.textContent='Izaberi dostupnu LED traku od 24 V.';return;}
   row('Izrada suženog oblika od stiropora',prices.distancer);
-  row('Lemljenje i lepljenje dioda',prices.lepljenje[water?'vodootporna':'standardna']);
+  row('Nabavka, lemljenje i lepljenje dioda',prices.lepljenje[water?'vodootporna':'standardna']);
   if(!estimate){total.textContent='Fiksno '+money(sum)+' · Generiši putanju za ukupnu cenu.';return;}
   const rate=strip.din_m;
-  const extra=prices.nabavka_i_zice[color]||0;
+  const cableRate=prices.kablovi_po_metru;
   const watts=strip.w_m;
   const power=estimate*watts;
   const required=Math.ceil(power*(100+prices.rezerva_procenat)/100-1e-9);
@@ -155,7 +155,7 @@ function setupCosts(){
   const count=Math.ceil(required/largest.w);
   const last=supplies.find(item=>item.w>=required-(count-1)*largest.w);
   row('LED traka · '+strip.radnja+' · '+fmt.format(estimate)+' m × '+money(rate)+'/m · '+watts+' W/m',Math.round(estimate*rate*100)/100);
-  if(extra)row('Nabavka i žice · '+fmt.format(estimate)+' m × '+money(extra)+'/m',Math.round(estimate*extra*100)/100);
+  row('Kablovi · '+fmt.format(estimate)+' m × '+money(cableRate)+'/m',Math.round(estimate*cableRate*100)/100);
   const units=count>1?(count-1)+' × '+largest.w+' W + ':'';
   if(powerSupply)row((water?'Vodootporno napajanje':'Napajanje')+' 24 V · '+units+last.w+' W',
    ((count-1)*largest.din+last.din)*(water?prices.vodootporno_napajanje_faktor:1));
