@@ -23,11 +23,48 @@ const change=()=>document.dispatchEvent(new Event('cnc-editor-change'));
   const [bw,bh]=boardSize(),x=Math.max(0,Math.min(b.x,Math.max(0,bw-b.w*k))),y=Math.max(0,Math.min(b.y,Math.max(0,bh-b.h*k)));
   for(const item of items){item.x=x+(item.x-b.x)*k;item.y=y+(item.y-b.y)*k;item.w*=k;item.h*=k;}draw();
  }
-function itemBounds(editor_item){
+// Keep the full raster box for snapshots/old shared cut recipes. The selection
+// and board fit use the actual visible contour, not its transparent corners.
+function rasterBounds(editor_item){
  const editor_radians=(editor_item.angle||0)*Math.PI/180;
  const editor_width=Math.abs(editor_item.w*Math.cos(editor_radians))+Math.abs(editor_item.h*Math.sin(editor_radians));
  const editor_height=Math.abs(editor_item.w*Math.sin(editor_radians))+Math.abs(editor_item.h*Math.cos(editor_radians));
  return {x:editor_item.x+(editor_item.w-editor_width)/2,y:editor_item.y+(editor_item.h-editor_height)/2,w:editor_width,h:editor_height};
+}
+const inkHulls=new WeakMap();
+function inkHull(image){
+ if(inkHulls.has(image))return inkHulls.get(image);
+ const w=image.width,h=image.height,data=image.getContext('2d').getImageData(0,0,w,h).data,points=[];
+ // Each row's first and last opaque pixel bound every occupied pixel in it.
+ // Their cell corners suffice to obtain the convex hull at any rotation.
+ for(let y=0;y<h;y++){
+  let left=0,right=w-1;
+  while(left<w&&data[(y*w+left)*4+3]<128)left++;
+  if(left===w)continue;
+  while(right>left&&data[(y*w+right)*4+3]<128)right--;
+  points.push([left/w,y/h],[(right+1)/w,y/h],[left/w,(y+1)/h],[(right+1)/w,(y+1)/h]);
+ }
+ points.sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
+ const cross=(o,a,b)=>(a[0]-o[0])*(b[1]-o[1])-(a[1]-o[1])*(b[0]-o[0]);
+ function half(seq){const out=[];for(const p of seq){while(out.length>1&&cross(out[out.length-2],out[out.length-1],p)<=0)out.pop();out.push(p);}out.pop();return out;}
+ const hull=points.length?half(points).concat(half(points.slice().reverse())):[];
+ inkHulls.set(image,hull);return hull;
+}
+function itemBounds(item){
+ const a=(item.angle||0)*Math.PI/180,c=Math.cos(a),s=Math.sin(a),cx=item.x+item.w/2,cy=item.y+item.h/2;
+ if(item.kind==='ellipse'&&!item.image){
+  const rx=item.w/2,ry=item.h/2,bx=Math.hypot(rx*c,ry*s),by=Math.hypot(rx*s,ry*c);
+  return {x:cx-bx,y:cy-by,w:2*bx,h:2*by};
+ }
+ if(!item.image)return rasterBounds(item);
+ const hull=inkHull(item.image);
+ if(!hull.length)return rasterBounds(item);
+ let minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity;
+ for(const p of hull){
+  const x=(p[0]-.5)*item.w,y=(p[1]-.5)*item.h,px=cx+x*c-y*s,py=cy+x*s+y*c;
+  minX=Math.min(minX,px);maxX=Math.max(maxX,px);minY=Math.min(minY,py);maxY=Math.max(maxY,py);
+ }
+ return {x:minX,y:minY,w:maxX-minX,h:maxY-minY};
 }
 function paintItem(editor_context,editor_item,editor_cutting=false){
  editor_context.save();
@@ -56,6 +93,7 @@ function itemHit(editor_item,editor_point){
  if(editor_item.kind==='frame')return editor_x>=-8&&editor_x<=editor_item.w+8&&editor_y>=-8&&editor_y<=editor_item.h+8&&Math.min(Math.abs(editor_x),Math.abs(editor_y),Math.abs(editor_x-editor_item.w),Math.abs(editor_y-editor_item.h))<=8;
  if(editor_x<0||editor_y<0||editor_x>=editor_item.w||editor_y>=editor_item.h)return false;
  const img=editor_item.image;
+ if(!img&&editor_item.kind==='ellipse')return ((editor_x-editor_item.w/2)/(editor_item.w/2))**2+((editor_y-editor_item.h/2)/(editor_item.h/2))**2<=1;
  return !img||img.getContext('2d').getImageData(Math.floor(editor_x*img.width/editor_item.w),Math.floor(editor_y*img.height/editor_item.h),1,1).data[3]>=128;
 }
 function draw(){
@@ -241,13 +279,13 @@ function partName(recipe){if(recipe.k==='c'||recipe.k==='v')return partName(reci
 // Snapshot in editor coordinates: rotated parts can be cut along world axes.
 function snapshotImage(editor_image,editor_width,editor_height,editor_angle=0){
  const editor_item={image:editor_image,x:0,y:0,w:editor_width,h:editor_height,angle:editor_angle};
- const editor_bounds=itemBounds(editor_item),editor_canvas=document.createElement('canvas');
+ const editor_bounds=rasterBounds(editor_item),editor_canvas=document.createElement('canvas');
  editor_canvas.width=Math.max(1,Math.ceil(editor_bounds.w));editor_canvas.height=Math.max(1,Math.ceil(editor_bounds.h));
  const editor_context=editor_canvas.getContext('2d');editor_context.translate(-editor_bounds.x,-editor_bounds.y);paintItem(editor_context,editor_item);
  return editor_canvas;
 }
 function itemSnapshot(editor_item){
- const editor_bounds=itemBounds(editor_item),editor_canvas=document.createElement('canvas');
+ const editor_bounds=rasterBounds(editor_item),editor_canvas=document.createElement('canvas');
  editor_canvas.width=Math.max(1,Math.ceil(editor_bounds.w));editor_canvas.height=Math.max(1,Math.ceil(editor_bounds.h));
  const editor_context=editor_canvas.getContext('2d');editor_context.translate(-editor_bounds.x,-editor_bounds.y);paintItem(editor_context,editor_item);
  const editor_recipe=editor_item.image?editor_item.recipe:{k:'s',shape:editor_item.kind,w:editor_item.w,h:editor_item.h};
