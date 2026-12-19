@@ -85,7 +85,7 @@ function setupCosts(){
  </div>
  <div id="cost-detail" style="margin-top:14px"></div>
  <output id="cost-total" aria-live="polite" style="display:block;background:#183d38;color:white;padding:14px;border-radius:12px;margin:12px 0;font-size:22px;font-weight:700"></output>
- <small id="cost-note" hidden>Cene traka su iz AMI ponude sa PDV-om. Nabavka je uključena u cenu lemljenja i lepljenja. Kablovi se računaju posebno prema dužini LED trake. Dužina prati sve konture i kopije bez okvira i prelaza žice. Na snagu trake dodajemo ${prices.rezerva_procenat}% rezerve.</small></div>`;
+ <small id="cost-note" hidden>Cene traka su prema ponudama prodavaca. Nabavka je uključena u cenu lemljenja i lepljenja. Kablovi se računaju posebno prema dužini LED trake. Dužina prati sve konture i kopije bez okvira i prelaza žice. Na snagu trake dodajemo ${prices.rezerva_procenat}% rezerve.</small></div>`;
  $('stats').after(panel);
  const field=id=>$('cost-'+id);
  for(const strip of strips){
@@ -113,7 +113,12 @@ function setupCosts(){
   const {led,finish,alubond,powerSupply}=read();
   const strip=selected();
   const water=strip?.vodootporna===true,color=strip?.boja;
-  field('strip-info').textContent=strip?strip.radnja+' · '+strip.naziv+' · '+money(strip.din_m)+'/m (sa PDV-om)':'Nema dostupnih traka od 24 V.';
+  const info=field('strip-info');
+  info.textContent=strip?strip.radnja+' · '+strip.naziv+' · '+money(strip.din_m)+'/m':'Nema dostupnih traka od 24 V.';
+  if(strip?.url){
+   const link=document.createElement('a');link.href=strip.url;link.target='_blank';link.rel='noopener noreferrer';link.textContent='Proizvod i dostupnost';
+   info.append(' · ',link);
+  }
   field('panel-note').hidden=!alubond;
   field('led-options').hidden=field('note').hidden=!led;
   $('spacer-settings').hidden=!$('cost-led').checked;
@@ -157,7 +162,7 @@ function setupCosts(){
   row('LED traka · '+strip.radnja+' · '+fmt.format(estimate)+' m × '+money(rate)+'/m · '+watts+' W/m',Math.round(estimate*rate*100)/100);
   row('Kablovi · '+fmt.format(estimate)+' m × '+money(cableRate)+'/m',Math.round(estimate*cableRate*100)/100);
   const units=count>1?(count-1)+' × '+largest.w+' W + ':'';
-  if(powerSupply)row((water?'Vodootporno napajanje':'Napajanje')+' 24 V · '+units+last.w+' W',
+  if(powerSupply)row((water?'Vodootporno napajanje (procena)':'Napajanje')+' 24 V · '+units+last.w+' W',
    ((count-1)*largest.din+last.din)*(water?prices.vodootporno_napajanje_faktor:1));
   if(color==='rgb')row('RGB kontroler 24 V',prices.rgb_kontroler);
   detail.append('Snaga trake '+fmt.format(power)+' W · sa rezervom '+required+' W'+(count>1?' · procena za odvojene segmente':''));
