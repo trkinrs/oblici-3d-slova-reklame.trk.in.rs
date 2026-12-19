@@ -138,11 +138,12 @@ function setupCosts(){
   const strip=selected();
   const water=strip?.vodootporna===true,color=strip?.boja;
   const info=field('strip-info');
-  info.textContent=strip?strip.radnja+' · '+strip.naziv+' · '+money(strip.din_m)+'/m':'Nema dostupnih traka od 24 V.';
+  info.textContent=strip?strip.radnja+' · '+strip.naziv:'Nema dostupnih traka od 24 V.';
   if(strip?.url){
-   const link=document.createElement('a');link.href=strip.url;link.target='_blank';link.rel='noopener noreferrer';link.textContent='Proizvod i dostupnost';
+   const link=document.createElement('a');link.href=strip.url;link.target='_blank';link.rel='noopener noreferrer';link.textContent=strip.url_label||'Proizvod i dostupnost';
    info.append(' · ',link);
   }
+  if(strip)info.append(' · '+money(strip.din_m)+'/m');
   field('panel-note').hidden=!alubond;
   field('led-options').hidden=field('note').hidden=!led;
   $('spacer-settings').hidden=!$('cost-led').checked;
