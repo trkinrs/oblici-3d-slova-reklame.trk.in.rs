@@ -59,6 +59,7 @@ function scheduleGenerate(){clearTimeout(autoTimer);if(!$('auto-generate').check
 function clearGcode(){stopGcode();gcodePoints=[];gcodeBounds=null;$('gcode-play').disabled=true;$('gcode-step').disabled=true;$('gcode-position').textContent='Generiši putanju ili učitaj .gcode fajl za pregled.';$('gcode-preview').getContext('2d').clearRect(0,0,1100,500);}
 function setupCosts(){
  const prices=JSON.parse($('cnc-prices').textContent);
+ const strips=prices.led_trake.filter(item=>item.v===24);
  const panel=document.createElement('section');
  panel.className='cnc-preview';
  panel.id='cnc-costs';
@@ -78,24 +79,21 @@ function setupCosts(){
  </div>
  <div id="cost-led-options" hidden>
  <small>Putanja je za distancer. Uvlačenje se meri od svake ivice, uključujući otvore. Tanki delovi mogu nestati. Za prednji oblik isključi LED opciju i generiši zaseban fajl.</small>
- <div class="cost-options">
- <label class="check"><input id="cost-cob" type="checkbox"> COB traka</label>
- <label class="check"><input id="cost-water" type="checkbox"> Vodootporna traka</label>
- <div class="cost-colors" role="radiogroup" aria-labelledby="cost-color-title">
- <strong id="cost-color-title">Boja svetla</strong>
- <label class="check"><input name="cost-color" type="radio" value="bela" checked> Bela</label>
- <label class="check"><input name="cost-color" type="radio" value="zuta"> Žuta</label>
- <label class="check"><input name="cost-color" type="radio" value="rgb"> RGB</label>
- </div>
-
-
- </div>
+ <label>Izbor LED trake (24 V)<select id="cost-strip"></select></label>
+ <small id="cost-strip-info" style="display:block;overflow-wrap:anywhere"></small>
+ <label class="check"><input id="cost-power" type="checkbox" checked> Uključi napajanje (24 V)</label>
  </div>
  <div id="cost-detail" style="margin-top:14px"></div>
  <output id="cost-total" aria-live="polite" style="display:block;background:#183d38;color:white;padding:14px;border-radius:12px;margin:12px 0;font-size:22px;font-weight:700"></output>
- <small id="cost-note" hidden>U cenu trake uključeni su nabavka i žice. Dužina prati sve konture i kopije bez okvira i prelaza žice. Na snagu trake dodajemo ${prices.rezerva_procenat}% rezerve. Vodootporna traka i napajanje koštaju okvirno dvostruko. Zaštita svakog spoja povećava cenu rada za ${money(prices.lepljenje.vodootporna-prices.lepljenje.standardna)}.</small></div>`;
+ <small id="cost-note" hidden>Cene traka su iz AMI ponude sa PDV-om; nabavka i žice računaju se zasebno. Dužina prati sve konture i kopije bez okvira i prelaza žice. Na snagu trake dodajemo ${prices.rezerva_procenat}% rezerve.</small></div>`;
  $('stats').after(panel);
  const field=id=>$('cost-'+id);
+ for(const strip of strips){
+  const option=document.createElement('option');option.value=strip.id;
+  option.textContent=strip.radnja+' · '+strip.naziv+' · '+money(strip.din_m)+'/m';
+  field('strip').append(option);
+ }
+ const selected=()=>strips.find(item=>item.id===field('strip').value)||strips[0];
  let previous,estimate=null;
  function refresh(){
   if(previous!==result){
@@ -112,7 +110,10 @@ function setupCosts(){
 
   const detail=field('detail'),total=field('total');
   detail.replaceChildren();
-  const {cob,water,color,led,finish,alubond}=read();
+  const {led,finish,alubond,powerSupply}=read();
+  const strip=selected();
+  const water=strip?.vodootporna===true,color=strip?.boja;
+  field('strip-info').textContent=strip?strip.radnja+' · '+strip.naziv+' · '+money(strip.din_m)+'/m (sa PDV-om)':'Nema dostupnih traka od 24 V.';
   field('panel-note').hidden=!alubond;
   field('led-options').hidden=field('note').hidden=!led;
   $('spacer-settings').hidden=!$('cost-led').checked;
@@ -140,20 +141,23 @@ function setupCosts(){
    row('Alubond · '+size,Math.round(area*prices.alubond_m2*100)/100);
   }
   if(!led){total.textContent='Ukupno '+money(sum);return;}
+  if(!strip){total.textContent='Izaberi dostupnu LED traku od 24 V.';return;}
   row('Izrada suženog oblika od stiropora',prices.distancer);
   row('Lemljenje i lepljenje dioda',prices.lepljenje[water?'vodootporna':'standardna']);
   if(!estimate){total.textContent='Fiksno '+money(sum)+' · Generiši putanju za ukupnu cenu.';return;}
-  const rate=prices[cob?'cob':'obicna'][water?'vodootporna':'standardna'][color]+prices.nabavka_i_zice[color];
-  const watts=prices.vati_po_metru[color];
+  const rate=strip.din_m;
+  const extra=prices.nabavka_i_zice[color]||0;
+  const watts=strip.w_m;
   const power=estimate*watts;
   const required=Math.ceil(power*(100+prices.rezerva_procenat)/100-1e-9);
   const supplies=prices.napajanja;
   const largest=supplies[supplies.length-1];
   const count=Math.ceil(required/largest.w);
   const last=supplies.find(item=>item.w>=required-(count-1)*largest.w);
-  row('Traka '+fmt.format(estimate)+' m × '+money(rate)+'/m · '+watts+' W/m',Math.round(estimate*rate*100)/100);
+  row('LED traka · '+strip.radnja+' · '+fmt.format(estimate)+' m × '+money(rate)+'/m · '+watts+' W/m',Math.round(estimate*rate*100)/100);
+  if(extra)row('Nabavka i žice · '+fmt.format(estimate)+' m × '+money(extra)+'/m',Math.round(estimate*extra*100)/100);
   const units=count>1?(count-1)+' × '+largest.w+' W + ':'';
-  row((water?'Vodootporno napajanje':'Napajanje')+' 24 V · '+units+last.w+' W',
+  if(powerSupply)row((water?'Vodootporno napajanje':'Napajanje')+' 24 V · '+units+last.w+' W',
    ((count-1)*largest.din+last.din)*(water?prices.vodootporno_napajanje_faktor:1));
   if(color==='rgb')row('RGB kontroler 24 V',prices.rgb_kontroler);
   detail.append('Snaga trake '+fmt.format(power)+' W · sa rezervom '+required+' W'+(count>1?' · procena za odvojene segmente':''));
@@ -161,12 +165,12 @@ function setupCosts(){
  }
  panel.addEventListener('input',()=>{refresh();updateUrl();});
  function read(){
-  return {alubond:field('alubond').checked,cob:field('cob').checked,water:field('water').checked,finish:field('finish').checked,color:panel.querySelector('input[name=cost-color]:checked').value,led:field('led').checked};
+  return {alubond:field('alubond').checked,finish:field('finish').checked,strip:field('strip').value,led:field('led').checked,powerSupply:field('power').checked};
  }
  function restore(data){
-  for(const key of ['alubond','cob','water','led','finish'])field(key).checked=data?.[key]===true;
-  const color=['bela','zuta','rgb'].includes(data?.color)?data.color:'bela';
-  panel.querySelector('input[value="'+color+'"]').checked=true;
+  for(const key of ['alubond','led','finish'])field(key).checked=data?.[key]===true;
+  field('power').checked=data?.powerSupply!==false;
+  field('strip').value=strips.some(item=>item.id===data?.strip)?data.strip:(strips[0]?.id||'');
   refresh();
  }
  refresh();
@@ -369,7 +373,8 @@ const isDefault=el=>el.type==='checkbox'?el.checked===el.defaultChecked:el.tagNa
 let restoring=false;
 function shareUrl(){const params=new URLSearchParams();for(const id of shareIds){const el=$(id);if(!isDefault(el))params.set(id,el.type==='checkbox'?(el.checked?'1':'0'):el.value);}
  for(const [key,value] of Object.entries(costs.read())){
-  if(value&&value!=='bela')params.set('cost-'+key,value===true?'1':value);
+  if(key==='powerSupply'){if(!value)params.set('cost-powerSupply','0');continue;}
+  if(value&&(key!=='strip'||costs.read().led))params.set('cost-'+key,value===true?'1':value);
  }
  if(!isDefault($('show-image')))params.set('show-image',$('show-image').checked?'1':'0');
  const layout=CNCEditor.serialize();if(layout.list.length)params.set('editor',JSON.stringify(layout.list));
@@ -406,7 +411,7 @@ async function restoreFromUrl(){const params=new URLSearchParams(location.search
  restoring=true;
  try{
   if(params.get('spacer')==='1')params.set('cost-led','1');
-  costs.restore(Object.fromEntries(Object.keys(costs.read()).map(key=>[key,key==='color'?params.get('cost-color'):params.get('cost-'+key)==='1'])));
+  costs.restore(Object.fromEntries(Object.keys(costs.read()).map(key=>[key,key==='strip'?params.get('cost-strip'):key==='powerSupply'?params.get('cost-powerSupply')!=='0':params.get('cost-'+key)==='1'])));
   if(params.has('show-image'))$('show-image').checked=params.get('show-image')==='1';
   const board={bed:params.get('bed'),sheet:params.get('sheet')};
   upgradeBoard(board,params.get('cost-xps')==='1');
