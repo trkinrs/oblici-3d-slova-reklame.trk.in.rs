@@ -373,11 +373,11 @@ $('generate').addEventListener('click',()=>{
  }catch(error){invalidate();status(error.message,true);}
 });
 $('file').addEventListener('change',async()=>{
- const version=++loadVersion;source=null;invalidate();const file=$('file').files[0];if(!file)return;
+ const version=++loadVersion;source=null;syncShareLink();invalidate();const file=$('file').files[0];if(!file)return;
  $('filename').textContent=file.name;
  if(!['image/png','image/jpeg','image/webp'].includes(file.type)||file.size>15*1024*1024){status('Izaberi PNG, JPG ili WebP sliku do 15 MB.',true);return;}
  const url=URL.createObjectURL(file);status('Učitavanje slike…');
- try{const img=new Image();img.src=url;await img.decode();if(version!==loadVersion)return;if(img.naturalWidth*img.naturalHeight>40000000)throw new Error('Slika je prevelika. Smanji je na manje od 40 megapiksela.');source=img;status('Slika je učitana. Podesi dimenzije i generiši putanju.');draw();scheduleGenerate();}catch(error){if(version===loadVersion)status('Slika nije učitana. '+error.message,true);}finally{URL.revokeObjectURL(url);}
+ try{const img=new Image();img.src=url;await img.decode();if(version!==loadVersion)return;if(img.naturalWidth*img.naturalHeight>40000000)throw new Error('Slika je prevelika. Smanji je na manje od 40 megapiksela.');source=img;syncShareLink();status('Slika je učitana. Podesi dimenzije i generiši putanju.');draw();scheduleGenerate();}catch(error){if(version===loadVersion)status('Slika nije učitana. '+error.message,true);}finally{URL.revokeObjectURL(url);}
 });
 
 for(const id of ['threshold','invert','cost-led','inset','width','margin','feed','heat','bed','smoothing','segment-length','route','packaging-frame','frame-shape','sheet','copies','copy-gap','specks','image-treatment','text-input','text-font','text-spacing','editor-connection'])$(id).addEventListener('input',()=>{invalidate();textPreview();$('sheet-settings').hidden=$('sheet').value==='none';$('threshold-value').value=$('threshold').value;status($('auto-generate').checked?'Podešavanja su promenjena. Pripremam novu putanju…':'Podešavanja su promenjena. Ponovo generiši putanju.');scheduleGenerate();});
@@ -411,7 +411,13 @@ function shareUrl(){const params=new URLSearchParams();for(const id of shareIds)
  const layout=CNCEditor.serialize();if(layout.list.length)params.set('editor',JSON.stringify(layout.list));
  const query=params.toString();return {url:location.pathname+(query?'?'+query:'')+location.hash,skipped:layout.skipped};}
 // While a shared link is being restored, keep its address intact.
-function updateUrl(){if(!restoring)history.replaceState(null,'',shareUrl().url);}
+function hasUploadedImage(){return (!!source&&$('source-mode').value==='image')||CNCEditor.hasUploadedImages();}
+function syncShareLink(){
+ const blocked=hasUploadedImage();
+ $('share-link').disabled=blocked;
+ $('share-hint').textContent=blocked?'Projekat sadrži učitanu sliku. Za deljenje koristi „Sačuvaj projekat“.':'Link deli crtež, podešavanja i izbor za obračun po važećem cenovniku. Velike projekte pošalji kao fajl.';
+}
+function updateUrl(){syncShareLink();if(!restoring)history.replaceState(null,'',shareUrl().url);}
 for(const id of shareIds)$(id).addEventListener(id==='source-mode'||$(id).type==='checkbox'?'change':'input',updateUrl);
 document.addEventListener('cnc-editor-change',()=>{if(!restoring)syncFixedScale();updateUrl();});
 
@@ -462,16 +468,16 @@ async function restoreFromUrl(){const params=new URLSearchParams(location.search
   if(params.has('editor-use'))$('editor-use').checked=params.get('editor-use')==='1';
   fixedInitialized=$('fixed-scale').checked&&!!CNCEditor.extent();syncFixedScale(false);
   invalidate();scheduleGenerate();
- }finally{restoring=false;}
+ }finally{restoring=false;syncShareLink();}
 }
 $('auto-generate').addEventListener('change',()=>{clearTimeout(autoTimer);if($('auto-generate').checked)scheduleGenerate();});
 function setupProjects(){
  const fields=[...shareIds,'show-image'],limit=96*1024*1024;
  const panel=document.createElement('div');
- panel.style.marginBottom='14px';
+ panel.style.marginTop='14px';
  panel.innerHTML=`<div class="editor-tools">
-  <button type="button" id="project-save">Sačuvaj projekat</button>
   <button type="button" id="project-open">Učitaj projekat</button>
+  <button type="button" id="project-save">Sačuvaj projekat</button>
   <input id="project-file" hidden type="file" accept=".json,application/json">
  </div><small id="project-info" role="status">Fajl .cnc.json čuva slike, raspored i podešavanja na tvom uređaju.</small>`;
  $('project-actions').append(panel);
@@ -505,12 +511,12 @@ function setupProjects(){
  };
  $('project-open').onclick=()=>picker.click();
  $('share-link').textContent='🔗 Kopiraj link projekta';
- const shareHint=$('share-link').nextElementSibling;
- if(shareHint?.matches('small'))shareHint.textContent='Link deli crtež, podešavanja i izbor za obračun po važećem cenovniku. Za slike koristi dugme iznad. Velike projekte pošalji kao fajl.';
+ syncShareLink();
  const prefix='#cnc-project=';
  const maxLink=1000000;
  $('share-link').addEventListener('click',async()=>{
   if(restoring)return;
+  if(hasUploadedImage()){syncShareLink();return;}
   if(gcodeFile){status('Učitani G-kod se deli kao zaseban fajl.',true);return;}
   let link;
   try{
@@ -526,6 +532,7 @@ function setupProjects(){
     if(link.length>maxLink)throw new Error('Link je predugačak. Pošalji sačuvani projekat kao fajl.');
    }
   }catch(error){status(error.message,true);return;}
+  if(hasUploadedImage()){syncShareLink();return;}
   try{
    await navigator.clipboard.writeText(link);
    status('Kopiran je link sa projektom i izborom za obračun.'+(link.length>8000?' Dugačak link može biti skraćen u poruci. Ako se to desi, pošalji fajl projekta.':''));
@@ -590,7 +597,7 @@ function setupProjects(){
    restoring=false;updateUrl();
    if(shared)scheduleGenerate();
   }catch(error){info.textContent='Učitavanje nije uspelo. '+error.message;}
-  finally{restoring=false;$('project-open').disabled=false;}
+  finally{restoring=false;$('project-open').disabled=false;syncShareLink();}
  }
  if(!location.hash.startsWith(prefix)){restoreFromUrl();return;}
  try{
@@ -690,3 +697,4 @@ for(const id of ['editor-add','editor-image-add'])$(id).addEventListener('click'
  document.addEventListener('cnc-editor-change',()=>{invalidate();scheduleGenerate();});
  draw();
 })();
+
