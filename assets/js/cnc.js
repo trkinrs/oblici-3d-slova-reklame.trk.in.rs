@@ -331,8 +331,8 @@ function makeMask(useEditor=true,measureOnly=false){
  if(removed){outlineNote+='Uklonjeno sitnih tačaka: '+removed+'. ';minX=w;minY=h;maxX=maxY=-1;for(let y=0;y<h;y++)for(let x=0;x<w;x++)if(mask[y*w+x]){minX=Math.min(minX,x);minY=Math.min(minY,y);maxX=Math.max(maxX,x);maxY=Math.max(maxY,y);}}
  if(maxX<0)throw new Error('Nenađeni oblici: promeni prag ili obrni boje.');
  const originalWidth=maxX-minX+1,originalHeight=maxY-minY+1;
-  if(measureOnly)return {editorWidth:originalWidth*prepared.width/(2*w)};
-  const fixedWidth=editing&&$('fixed-scale').checked&&fixedInitialized?originalWidth*CNCEditor.fixedMmPerUnit*prepared.width/(2*w):null;
+  if(measureOnly)return {editorWidth:originalWidth*prepared.width*(prepared.editorUnitsPerPixel||0.5)/w};
+  const fixedWidth=editing&&$('fixed-scale').checked&&fixedInitialized?originalWidth*CNCEditor.fixedMmPerUnit*prepared.width*(prepared.editorUnitsPerPixel||0.5)/w:null;
   if(fixedWidth!==null)$('width').value=Number(fixedWidth.toFixed(3));
  if(useEditor&&$('cost-led').checked){
   [minX,minY,maxX,maxY]=insetMask(mask,w,minX,minY,originalWidth,maxY-minY+1,(fixedWidth??Number($('width').value))/originalWidth);
@@ -344,7 +344,7 @@ function makeMask(useEditor=true,measureOnly=false){
 }
 $('generate').addEventListener('click',()=>{
  clearTimeout(autoTimer);
- invalidate();if($('source-mode').value==='text'&&!$('editor-use').checked){try{source=renderText();}catch(error){status(error.message,true);return;}}if(!source&&!$('editor-use').checked){status('Prvo učitaj sliku ili izaberi primer.',true);return;}
+ invalidate();if($('fixed-scale').checked&&$('editor-use').checked&&CNCEditor.outsideBoard()){status('Elementi su van granica table. Pomeri ih u tablu ili promeni radni hod; razmera ostaje fiksna.');return;}if($('source-mode').value==='text'&&!$('editor-use').checked){try{source=renderText();}catch(error){status(error.message,true);return;}}if(!source&&!$('editor-use').checked){status('Prvo učitaj sliku ili izaberi primer.',true);return;}
  try{
   const options={};for(const id of ['width','margin','feed','heat']){if(!$(id).checkValidity())throw new Error('Proveri opseg polja: '+$(id).parentElement.firstChild.textContent);options[id]=Number($(id).value);}
   [options.bedX,options.bedY]=$('bed').value.split('x').map(Number);
