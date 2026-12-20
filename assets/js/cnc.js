@@ -95,6 +95,8 @@ function setupCosts(){
  <small id="cost-strip-info" style="display:block;overflow-wrap:anywhere"></small>
  <label class="check"><input id="cost-power" type="checkbox" checked> Uključi napajanje (24 V)</label>
  </div>
+ <label class="check"><input id="cost-neon" type="checkbox"> Postavi LED NEON</label>
+ <small id="cost-neon-note" hidden>LED NEON se postavlja na prednju stranu oblika. Cena trake i montaže još nije uključena u procenu.</small>
  <div id="cost-detail" style="margin-top:14px"></div>
  <output id="cost-total" aria-live="polite" style="display:block;background:#183d38;color:white;padding:14px;border-radius:12px;margin:12px 0;font-size:22px;font-weight:700"></output>
  <small id="cost-note" hidden>Cene traka su prema ponudama prodavaca. Nabavka je uključena u cenu lemljenja i lepljenja. Kablovi se računaju posebno prema dužini LED trake. Dužina prati sve konture i kopije bez okvira i prelaza žice. Na snagu trake dodajemo ${prices.rezerva_procenat}% rezerve.</small></div>`;
@@ -134,7 +136,9 @@ function setupCosts(){
   syncStrip();
   const detail=field('detail'),total=field('total');
   detail.replaceChildren();
-  const {led,finish,alubond,powerSupply}=read();
+  const {led,neon,finish,alubond,powerSupply}=read();
+   field('neon-note').hidden=!neon;
+   const totalLabel=neon?'Ukupno bez LED NEON ':'Ukupno ';
   const strip=selected();
   const water=strip?.vodootporna===true,color=strip?.boja;
   const info=field('strip-info');
@@ -170,7 +174,7 @@ function setupCosts(){
    const size=(pieces>1?pieces+' × ':'')+width+' × '+height+' mm';
    row('Alubond · '+size,Math.round(area*prices.alubond_m2*100)/100);
   }
-  if(!led){total.textContent='Ukupno '+money(sum);return;}
+  if(!led){total.textContent=totalLabel+money(sum);return;}
   if(!strip){total.textContent='Izaberi dostupnu LED traku od 24 V.';return;}
   row('Izrada suženog oblika od stiropora',prices.distancer);
   row('Nabavka, lemljenje i lepljenje dioda',prices.lepljenje[water?'vodootporna':'standardna']);
@@ -191,14 +195,14 @@ function setupCosts(){
    ((count-1)*largest.din+last.din)*(water?prices.vodootporno_napajanje_faktor:1));
   if(color==='rgb')row('RGB kontroler 24 V',prices.rgb_kontroler);
   detail.append('Snaga trake '+fmt.format(power)+' W · sa rezervom '+required+' W'+(count>1?' · procena za odvojene segmente':''));
-  total.textContent='Ukupno '+money(sum);
+  total.textContent=totalLabel+money(sum);
  }
  panel.addEventListener('input',()=>{refresh();updateUrl();});
  function read(){
-  return {alubond:field('alubond').checked,finish:field('finish').checked,strip:selected()?.id||'',led:field('led').checked,powerSupply:field('power').checked};
+  return {alubond:field('alubond').checked,finish:field('finish').checked,strip:selected()?.id||'',led:field('led').checked,neon:field('neon').checked,powerSupply:field('power').checked};
  }
  function restore(data){
-  for(const key of ['alubond','led','finish'])field(key).checked=data?.[key]===true;
+  for(const key of ['alubond','led','neon','finish'])field(key).checked=data?.[key]===true;
   field('power').checked=data?.powerSupply!==false;
   const strip=strips.find(item=>item.id===data?.strip)||strips.find(item=>item.boja===data?.color&&(item.vodootporna===true)===(data?.water===true))||strips[0];
   setStrip(strip);
