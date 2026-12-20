@@ -57,6 +57,73 @@ function insetMask(mask,stride,left,top,w,h,mmPerPixel){
 function status(message,error=false){$('status').textContent=message;$('status').dataset.error=String(error);}
 function scheduleGenerate(){clearTimeout(autoTimer);if(!$('auto-generate').checked||(!source&&$('source-mode').value!=='text'&&!$('editor-use').checked))return;autoTimer=setTimeout(()=>{$('generate').click();},500);}
 function clearGcode(){stopGcode();gcodePoints=[];gcodeBounds=null;$('gcode-play').disabled=true;$('gcode-step').disabled=true;$('gcode-position').textContent='Generiši putanju ili učitaj .gcode fajl za pregled.';$('gcode-preview').getContext('2d').clearRect(0,0,1100,500);}
+// Show one front-facing piece at design scale; multiply the same path length
+// by the number of copies. Back lighting is drawn from the actual CNC contour
+// of the inset piece, not from entry, packaging or travel moves.
+function renderLighting(led,neon,mode,rearEstimate,fmt){
+ const panel=$('led-preview-panel'),view=$('led-preview'),g=view.getContext('2d'),desc=$('led-preview-summary');
+ panel.hidden=!led&&!neon;
+ $('led-preview-neon-legend').hidden=!neon;
+ $('led-preview-cob-legend').hidden=!led;
+ if(panel.hidden)return '';
+ g.clearRect(0,0,view.width,view.height);
+ g.fillStyle='#101c26';g.fillRect(0,0,view.width,view.height);
+ if(!result?.front){
+  desc.textContent='Generiši putanju za prikaz i metražu LED trake.';
+  return neon?'Generiši putanju za metražu.':'';
+ }
+ const f=result.front,copies=result.copies||1;
+ if(!f.canvas){
+  const c=document.createElement('canvas');c.width=f.w;c.height=f.h;
+  const cx=c.getContext('2d'),image=cx.createImageData(f.w,f.h);
+  for(let i=0;i<f.mask.length;i++)if(f.mask[i]){
+   const k=4*i;image.data[k]=77;image.data[k+1]=93;image.data[k+2]=108;image.data[k+3]=255;
+  }
+  cx.putImageData(image,0,0);f.canvas=c;
+ }
+ const fit=Math.min((view.width-100)/f.w,(view.height-100)/f.h),ox=(view.width-f.w*fit)/2,oy=(view.height-f.h*fit)/2;
+ g.imageSmoothingEnabled=true;g.drawImage(f.canvas,ox,oy,f.w*fit,f.h*fit);
+ g.lineJoin='round';g.lineCap='round';
+ const summaries=[];
+ if(led){
+  const p=result.placements?.[0]||{x:0,y:0},pad=result.pad*result.scale;
+  const x0=p.x+pad,y0=p.y+pad;
+  // Limit to the first copy's finished edges and restore its offset into the front outline.
+  const bounds={x0:p.x-1e-6,y0:p.y-1e-6,x1:p.x+(result.partTotalX||result.totalX)+1e-6,y1:p.y+(result.partTotalY||result.totalY)+1e-6};
+  const within=q=>q.x>=bounds.x0&&q.x<=bounds.x1&&-q.y>=bounds.y0&&-q.y<=bounds.y1;
+  const xy=q=>[ox+((q.x-x0)/f.scale+f.dx)*fit,oy+((-q.y-y0)/f.scale+f.dy)*fit];
+  g.beginPath();
+  for(let i=1;i<result.moves.length;i++){
+   const a=result.moves[i-1],b=result.moves[i];if(b.type!=='contour'||!within(a)||!within(b))continue;
+   g.moveTo(...xy(a));g.lineTo(...xy(b));
+  }
+  g.strokeStyle='#61e8f1';g.lineWidth=3;g.setLineDash([8,5]);g.stroke();g.setLineDash([]);
+  summaries.push('COB iza oblika: '+fmt.format(rearEstimate||0)+' m');
+ }
+ let label='';
+ if(neon){
+  // No geometry changes on mode switch; cache both path variants per result.
+  f.neonPaths=f.neonPaths||{};
+  const geometry=f.neonPaths[mode]||(f.neonPaths[mode]=CNCNeon[mode](f.mask,f.w,f.h));
+  const per=geometry.length*f.scale/1000,total=per*copies;
+  g.beginPath();
+  for(const path of geometry.paths){
+   if(path.length<2)continue;
+   g.moveTo(ox+path[0][0]*fit,oy+path[0][1]*fit);
+   for(const [x,y] of path.slice(1))g.lineTo(ox+x*fit,oy+y*fit);
+  }
+  g.strokeStyle='#ffb950';g.lineWidth=7;g.globalAlpha=.35;g.shadowColor='#ffd271';g.shadowBlur=15;g.stroke();
+  g.globalAlpha=1;g.shadowBlur=0;g.strokeStyle='#fff0b1';g.lineWidth=3;g.stroke();
+  if(total>0){
+   const metres=n=>n>0&&n<.01?'< 0,01':fmt.format(n);
+   label=metres(total)+' m LED NEON'+(copies>1?' ('+metres(per)+' m × '+copies+')':'');
+  }else label='Nema dovoljno duge putanje za LED NEON u ovom režimu.';
+  summaries.push(label);
+  if(mode==='center'&&geometry.points) summaries.push('Tačkasti delovi nisu uračunati.');
+ }
+ desc.textContent=summaries.join(' · ')+(copies>1?' · Prikazan jedan komad.':'');
+ return label;
+}
 function setupCosts(){
  const prices=JSON.parse($('cnc-prices').textContent);
  const strips=prices.led_trake.filter(item=>item.v===24);
@@ -96,11 +163,18 @@ function setupCosts(){
  <label class="check"><input id="cost-power" type="checkbox" checked> Uključi napajanje (24 V)</label>
  </div>
  <label class="check"><input id="cost-neon" type="checkbox"> Postavi LED NEON</label>
- <small id="cost-neon-note" hidden>LED NEON se postavlja na prednju stranu oblika. Cena trake i montaže još nije uključena u procenu.</small>
+ <div id="cost-neon-options" hidden>
+  <div class="cost-options" role="radiogroup" aria-label="Putanja LED NEON">
+   <label class="check"><input id="cost-neon-contour" name="cost-neon-mode" type="radio" value="contour" checked> Po konturi</label>
+   <label class="check"><input id="cost-neon-center" name="cost-neon-mode" type="radio" value="center"> Po sredini slova</label>
+  </div>
+  <output id="cost-neon-length" aria-live="polite"></output>
+  <small id="cost-neon-note">Prednja strana oblika. Metraža je procena bez rezerve i kablova; cena trake i montaže nije uračunata.</small>
+ </div>
  <div id="cost-detail" style="margin-top:14px"></div>
  <output id="cost-total" aria-live="polite" style="display:block;background:#183d38;color:white;padding:14px;border-radius:12px;margin:12px 0;font-size:22px;font-weight:700"></output>
  <small id="cost-note" hidden>Cene traka su prema ponudama prodavaca. Nabavka je uključena u cenu lemljenja i lepljenja. Kablovi se računaju posebno prema dužini LED trake. Dužina prati sve konture i kopije bez okvira i prelaza žice. Na snagu trake dodajemo ${prices.rezerva_procenat}% rezerve.</small></div>`;
- $('stats').after(panel);
+ $('led-preview-panel').before(panel);
  const field=id=>$('cost-'+id);
  const colors=['bela','zuta','rgb'];
  const types=[['standard',false],['water',true]];
@@ -136,8 +210,10 @@ function setupCosts(){
   syncStrip();
   const detail=field('detail'),total=field('total');
   detail.replaceChildren();
-  const {led,neon,finish,alubond,powerSupply}=read();
-   field('neon-note').hidden=!neon;
+  const {led,neon,neonMode,finish,alubond,powerSupply}=read();
+   field('neon-options').hidden=!neon;
+   const lighting=renderLighting(led,neon,neonMode,estimate,fmt);
+   field('neon-length').textContent=lighting;
    const totalLabel=neon?'Ukupno bez LED NEON ':'Ukupno ';
   const strip=selected();
   const water=strip?.vodootporna===true,color=strip?.boja;
@@ -199,11 +275,13 @@ function setupCosts(){
  }
  panel.addEventListener('input',()=>{refresh();updateUrl();});
  function read(){
-  return {alubond:field('alubond').checked,finish:field('finish').checked,strip:selected()?.id||'',led:field('led').checked,neon:field('neon').checked,powerSupply:field('power').checked};
+  return {alubond:field('alubond').checked,finish:field('finish').checked,strip:selected()?.id||'',led:field('led').checked,neon:field('neon').checked,neonMode:field('neon-center').checked?'center':'contour',powerSupply:field('power').checked};
  }
  function restore(data){
   for(const key of ['alubond','led','neon','finish'])field(key).checked=data?.[key]===true;
   field('power').checked=data?.powerSupply!==false;
+  field('neon-center').checked=data?.neonMode==='center';
+  field('neon-contour').checked=!field('neon-center').checked;
   const strip=strips.find(item=>item.id===data?.strip)||strips.find(item=>item.boja===data?.color&&(item.vodootporna===true)===(data?.water===true))||strips[0];
   setStrip(strip);
   refresh();
@@ -338,13 +416,19 @@ function makeMask(useEditor=true,measureOnly=false){
   if(measureOnly)return {editorWidth:originalWidth*prepared.width*(prepared.editorUnitsPerPixel||0.5)/w};
   const fixedWidth=editing&&$('fixed-scale').checked&&fixedInitialized?originalWidth*CNCEditor.fixedMmPerUnit*prepared.width*(prepared.editorUnitsPerPixel||0.5)/w:null;
   if(fixedWidth!==null)$('width').value=Number(fixedWidth.toFixed(3));
+ const frontLeft=minX,frontTop=minY;
+ const front={w:originalWidth,h:originalHeight,mask:null,dx:0,dy:0};
  if(useEditor&&$('cost-led').checked){
+  front.mask=new Uint8Array(originalWidth*originalHeight);
+  for(let y=0;y<originalHeight;y++)front.mask.set(mask.subarray((y+minY)*w+minX,(y+minY)*w+minX+originalWidth),y*originalWidth);
   [minX,minY,maxX,maxY]=insetMask(mask,w,minX,minY,originalWidth,maxY-minY+1,(fixedWidth??Number($('width').value))/originalWidth);
  }
  const W=maxX-minX+1,H=maxY-minY+1,cropped=new Uint8Array(W*H);raster=document.createElement('canvas');raster.width=W;raster.height=H;const rc=raster.getContext('2d'),pixels=rc.createImageData(W,H);
  for(let y=0;y<H;y++)for(let x=0;x<W;x++){const i=y*W+x;cropped[i]=mask[(y+minY)*w+x+minX];if(cropped[i]){pixels.data[i*4]=24;pixels.data[i*4+1]=61;pixels.data[i*4+2]=56;pixels.data[i*4+3]=255;}}
  if(editing&&$('editor-connection').value==='manual'){let components=0;const seen=new Uint8Array(cropped.length),queue=new Int32Array(cropped.length);for(let start=0;start<cropped.length;start++){if(!cropped[start]||seen[start])continue;if(++components>1)throw new Error('Elementi u editoru nisu spojeni u jedan komad. Pomeri ih tako da se oblik i postolje preklapaju.');let head=0,tail=1;queue[0]=start;seen[start]=1;while(head<tail){const i=queue[head++],x=i%W;for(const j of [x>0?i-1:-1,x<W-1?i+1:-1,i>=W?i-W:-1,i<W*(H-1)?i+W:-1])if(j>=0&&cropped[j]&&!seen[j]){seen[j]=1;queue[tail++]=j;}}}}
- rc.putImageData(pixels,0,0);return {mask:cropped,w:W,h:H,originalWidth,originalHeight,fixedWidth};
+ rc.putImageData(pixels,0,0);
+ front.mask=front.mask||cropped;front.dx=minX-frontLeft;front.dy=minY-frontTop;
+ return {mask:cropped,w:W,h:H,originalWidth,originalHeight,fixedWidth,front};
 }
 $('generate').addEventListener('click',()=>{
  clearTimeout(autoTimer);
@@ -352,14 +436,15 @@ $('generate').addEventListener('click',()=>{
  try{
   const options={};for(const id of ['width','margin','feed','heat']){if(!$(id).checkValidity())throw new Error('Proveri opseg polja: '+$(id).parentElement.firstChild.textContent);options[id]=Number($(id).value);}
   [options.bedX,options.bedY]=$('bed').value.split('x').map(Number);
-  options.endPosition='top-right';options.positioning='relative';options.direction='down';options.segmentLength=Number($('segment-length').value);options.sheet=$('sheet').value==='board'?$('bed').value:'none';options.copies=Number($('copies').value);options.copyGap=Number($('copy-gap').value);options.packagingFrame=$('packaging-frame').checked;options.frameShape=$('frame-shape').value;options.route=$('route').value;options.smoothing=Number($('smoothing').value);const {mask,w,h,originalWidth,originalHeight,fixedWidth}=makeMask();
+  options.endPosition='top-right';options.positioning='relative';options.direction='down';options.segmentLength=Number($('segment-length').value);options.sheet=$('sheet').value==='board'?$('bed').value:'none';options.copies=Number($('copies').value);options.copyGap=Number($('copy-gap').value);options.packagingFrame=$('packaging-frame').checked;options.frameShape=$('frame-shape').value;options.route=$('route').value;options.smoothing=Number($('smoothing').value);const {mask,w,h,originalWidth,originalHeight,fixedWidth,front}=makeMask();
   if(fixedWidth!==null)options.width=fixedWidth;
   const backing={
    width:Math.ceil(options.width+2*options.margin),
    height:Math.ceil(options.width*originalHeight/originalWidth+2*options.margin)
   };
+  front.scale=options.width/originalWidth;
   if($('cost-led').checked)options.width*=w/originalWidth;
-  result=FoamCNC.plan(mask,w,h,options);result.backing=backing;costs.refresh();$('code').textContent=result.code;$('code-line-count').textContent='('+result.code.trimEnd().split(/\r?\n/).length.toLocaleString('sr-Latn')+' linija)';$('progress').disabled=false;$('progress').value=1000;$('confirm').disabled=false;loadGcode();
+  result=FoamCNC.plan(mask,w,h,options);result.backing=backing;result.front=front;costs.refresh();$('code').textContent=result.code;$('code-line-count').textContent='('+result.code.trimEnd().split(/\r?\n/).length.toLocaleString('sr-Latn')+' linija)';$('progress').disabled=false;$('progress').value=1000;$('confirm').disabled=false;loadGcode();
   const stats=[[result.count,'zatvorenih kontura'],[result.entries,'ulaznih proreza'],[result.totalX.toFixed(1)+' × '+result.totalY.toFixed(1),result.copies?'mm · ploča':'mm sa marginama'],[result.minutes.toFixed(1),'min · bez ubrzanja'],[(result.length/1000).toFixed(2),'m ukupne putanje']];
   // Only finished edges, excluding entry cuts, packaging and travel.
   let ledMm=0;
@@ -409,6 +494,7 @@ let restoring=false;
 function shareUrl(){const params=new URLSearchParams();for(const id of shareIds){const el=$(id);if(!isDefault(el))params.set(id,el.type==='checkbox'?(el.checked?'1':'0'):el.value);}
  for(const [key,value] of Object.entries(costs.read())){
   if(key==='powerSupply'){if(!value)params.set('cost-powerSupply','0');continue;}
+  if(key==='neonMode'){if(value==='center')params.set('cost-neonMode',value);continue;}
   if(value&&(key!=='strip'||costs.read().led))params.set('cost-'+key,value===true?'1':value);
  }
  if(!isDefault($('show-image')))params.set('show-image',$('show-image').checked?'1':'0');
@@ -452,7 +538,7 @@ async function restoreFromUrl(){const params=new URLSearchParams(location.search
  restoring=true;
  try{
   if(params.get('spacer')==='1')params.set('cost-led','1');
-  costs.restore(Object.fromEntries(Object.keys(costs.read()).map(key=>[key,key==='strip'?params.get('cost-strip'):key==='powerSupply'?params.get('cost-powerSupply')!=='0':params.get('cost-'+key)==='1'])));
+  costs.restore(Object.fromEntries(Object.keys(costs.read()).map(key=>[key,key==='strip'||key==='neonMode'?params.get('cost-'+key):key==='powerSupply'?params.get('cost-powerSupply')!=='0':params.get('cost-'+key)==='1'])));
   if(params.has('show-image'))$('show-image').checked=params.get('show-image')==='1';
   const board={bed:params.get('bed'),sheet:params.get('sheet')};
   upgradeBoard(board,params.get('cost-xps')==='1');
@@ -701,4 +787,5 @@ for(const id of ['editor-add','editor-image-add'])$(id).addEventListener('click'
  document.addEventListener('cnc-editor-change',()=>{invalidate();scheduleGenerate();});
  draw();
 })();
+
 
