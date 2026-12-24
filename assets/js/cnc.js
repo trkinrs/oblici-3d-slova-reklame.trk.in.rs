@@ -60,7 +60,9 @@ function clearGcode(){stopGcode();gcodePoints=[];gcodeBounds=null;$('gcode-play'
 // Show one front-facing piece at design scale; multiply the same path length
 // by the number of copies. Back lighting is drawn from the actual CNC contour
 // of the inset piece, not from entry, packaging or travel moves.
-function renderLighting(led,neon,mode,rearEstimate,fmt){
+const neonWidths=[4,6,8,10,12,15,20];
+const neonWidth=value=>neonWidths.includes(Number(value))?Number(value):6;
+function renderLighting(led,neon,mode,widthMM,rearEstimate,fmt){
  const panel=$('led-preview-panel'),view=$('led-preview'),g=view.getContext('2d'),desc=$('led-preview-summary');
  panel.hidden=!led&&!neon;
  $('led-preview-neon-legend').hidden=!neon;
@@ -102,9 +104,10 @@ function renderLighting(led,neon,mode,rearEstimate,fmt){
  }
  let label='';
  if(neon){
-  // No geometry changes on mode switch; cache both path variants per result.
   f.neonPaths=f.neonPaths||{};
-  const geometry=f.neonPaths[mode]||(f.neonPaths[mode]=CNCNeon[mode](f.mask,f.w,f.h));
+  const base=f.neonPaths[mode]||(f.neonPaths[mode]=CNCNeon[mode](f.mask,f.w,f.h));
+  const key=mode+':'+widthMM;
+  const geometry=f.neonPaths[key]||(f.neonPaths[key]=CNCNeon.sized(f.mask,f.w,f.h,mode,widthMM/f.scale,base));
   const per=geometry.length*f.scale/1000,total=per*copies;
   g.beginPath();
   for(const path of geometry.paths){
@@ -112,13 +115,15 @@ function renderLighting(led,neon,mode,rearEstimate,fmt){
    g.moveTo(ox+path[0][0]*fit,oy+path[0][1]*fit);
    for(const [x,y] of path.slice(1))g.lineTo(ox+x*fit,oy+y*fit);
   }
-  g.strokeStyle='#ffb950';g.lineWidth=7;g.globalAlpha=.35;g.shadowColor='#ffd271';g.shadowBlur=15;g.stroke();
-  g.globalAlpha=1;g.shadowBlur=0;g.strokeStyle='#fff0b1';g.lineWidth=3;g.stroke();
+  const strokeWidth=widthMM/f.scale*fit;
+  g.strokeStyle='#ffb950';g.lineWidth=strokeWidth;g.globalAlpha=.35;g.shadowColor='#ffd271';g.shadowBlur=8;g.stroke();
+  g.globalAlpha=1;g.shadowBlur=0;g.strokeStyle='#fff0b1';g.lineWidth=strokeWidth;g.stroke();
   if(total>0){
    const metres=n=>n>0&&n<.01?'< 0,01':fmt.format(n);
    label=metres(total)+' m LED NEON'+(copies>1?' ('+metres(per)+' m × '+copies+')':'');
   }else label='Nema dovoljno duge putanje za LED NEON u ovom režimu.';
-  summaries.push(label);
+  summaries.push(label+' · širina '+widthMM+' mm');
+  if(geometry.warning)summaries.push('⚠ '+geometry.warning);
   if(mode==='center'&&geometry.points) summaries.push('Tačkasti delovi nisu uračunati.');
  }
  desc.textContent=summaries.join(' · ')+(copies>1?' · Prikazan jedan komad.':'');
@@ -168,6 +173,13 @@ function setupCosts(){
    <label class="check"><input id="cost-neon-contour" name="cost-neon-mode" type="radio" value="contour" checked> Po konturi</label>
    <label class="check"><input id="cost-neon-center" name="cost-neon-mode" type="radio" value="center"> Po sredini slova</label>
   </div>
+  <label class="neon-width-label">Širina LED NEON trake (mm)
+   <select id="cost-neon-width">${neonWidths.map(w=>`<option value="${w}" ${w===6?'selected':''}>${w} mm</option>`).join('')}</select>
+  </label>
+  <figure class="neon-example">
+   <img id="cost-neon-example" src="/assets/images/cnc/ski-renta-neon-contour.webp" alt="Ski Renta – LED NEON po konturi slova" width="1400" height="467" loading="lazy">
+   <figcaption id="cost-neon-example-caption">Primer montaže po konturi · ilustracija</figcaption>
+  </figure>
   <output id="cost-neon-length" aria-live="polite"></output>
   <small id="cost-neon-note">Prednja strana oblika. Metraža je procena bez rezerve i kablova; cena trake i montaže nije uračunata.</small>
  </div>
@@ -210,9 +222,16 @@ function setupCosts(){
   syncStrip();
   const detail=field('detail'),total=field('total');
   detail.replaceChildren();
-  const {led,neon,neonMode,finish,alubond,powerSupply}=read();
+  const {led,neon,neonMode,neonWidth:widthMM,finish,alubond,powerSupply}=read();
    field('neon-options').hidden=!neon;
-   const lighting=renderLighting(led,neon,neonMode,estimate,fmt);
+   if(neon){
+    const img=field('neon-example'),path='/assets/images/cnc/ski-renta-neon-'+neonMode+'.webp';
+    if(img.getAttribute('src')!==path)img.src=path;
+    const label=neonMode==='center'?'po sredini slova':'po konturi';
+    img.alt='Ski Renta – LED NEON '+label;
+    field('neon-example-caption').textContent='Primer montaže '+label+' · ilustracija';
+   }
+   const lighting=renderLighting(led,neon,neonMode,widthMM,estimate,fmt);
    field('neon-length').textContent=lighting;
    const totalLabel=neon?'Ukupno bez LED NEON ':'Ukupno ';
   const strip=selected();
@@ -275,13 +294,14 @@ function setupCosts(){
  }
  panel.addEventListener('input',()=>{refresh();updateUrl();});
  function read(){
-  return {alubond:field('alubond').checked,finish:field('finish').checked,strip:selected()?.id||'',led:field('led').checked,neon:field('neon').checked,neonMode:field('neon-center').checked?'center':'contour',powerSupply:field('power').checked};
+  return {alubond:field('alubond').checked,finish:field('finish').checked,strip:selected()?.id||'',led:field('led').checked,neon:field('neon').checked,neonMode:field('neon-center').checked?'center':'contour',neonWidth:neonWidth(field('neon-width').value),powerSupply:field('power').checked};
  }
  function restore(data){
   for(const key of ['alubond','led','neon','finish'])field(key).checked=data?.[key]===true;
   field('power').checked=data?.powerSupply!==false;
   field('neon-center').checked=data?.neonMode==='center';
   field('neon-contour').checked=!field('neon-center').checked;
+  field('neon-width').value=String(neonWidth(data?.neonWidth));
   const strip=strips.find(item=>item.id===data?.strip)||strips.find(item=>item.boja===data?.color&&(item.vodootporna===true)===(data?.water===true))||strips[0];
   setStrip(strip);
   refresh();
@@ -495,6 +515,7 @@ function shareUrl(){const params=new URLSearchParams();for(const id of shareIds)
  for(const [key,value] of Object.entries(costs.read())){
   if(key==='powerSupply'){if(!value)params.set('cost-powerSupply','0');continue;}
   if(key==='neonMode'){if(value==='center')params.set('cost-neonMode',value);continue;}
+  if(key==='neonWidth'){if(value!==6)params.set('cost-neonWidth',value);continue;}
   if(value&&(key!=='strip'||costs.read().led))params.set('cost-'+key,value===true?'1':value);
  }
  if(!isDefault($('show-image')))params.set('show-image',$('show-image').checked?'1':'0');
@@ -538,7 +559,7 @@ async function restoreFromUrl(){const params=new URLSearchParams(location.search
  restoring=true;
  try{
   if(params.get('spacer')==='1')params.set('cost-led','1');
-  costs.restore(Object.fromEntries(Object.keys(costs.read()).map(key=>[key,key==='strip'||key==='neonMode'?params.get('cost-'+key):key==='powerSupply'?params.get('cost-powerSupply')!=='0':params.get('cost-'+key)==='1'])));
+  costs.restore(Object.fromEntries(Object.keys(costs.read()).map(key=>[key,key==='strip'||key==='neonMode'||key==='neonWidth'?params.get('cost-'+key):key==='powerSupply'?params.get('cost-powerSupply')!=='0':params.get('cost-'+key)==='1'])));
   if(params.has('show-image'))$('show-image').checked=params.get('show-image')==='1';
   const board={bed:params.get('bed'),sheet:params.get('sheet')};
   upgradeBoard(board,params.get('cost-xps')==='1');

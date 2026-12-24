@@ -104,5 +104,46 @@ function center(mask,w,h){
  for(const p of active)for(let i=0;i<8;i++)if((links[p]&~visited[p])&(1<<i))walk(p,i);
  return {paths,points,length:length(paths)};
 }
-const api={contour,center};if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.CNCNeon=api;
+// Erode the front mask by half the physical neon width, in raster pixels.
+// Distance to the nearest background pixel (including the crop border).
+function insetForWidth(mask,w,h,radius){
+ const stride=w+2,dist=new Float64Array(stride*(h+2));
+ for(let x=1;x<=w;x++){
+  let d=0;
+  for(let y=1;y<=h;y++){d=mask[(y-1)*w+x-1]?d+1:0;dist[y*stride+x]=d*d;}
+  d=0;
+  for(let y=h;y>0;y--){const i=y*stride+x;d=dist[i]?d+1:0;dist[i]=Math.min(dist[i],d*d);}
+ }
+ const sites=new Int32Array(stride),cuts=new Float64Array(stride+1),out=new Uint8Array(w*h);
+ for(let y=1;y<=h;y++){
+  const row=y*stride;let k=0;sites[0]=0;cuts[0]=-Infinity;
+  for(let q=1;q<stride;q++){
+   let s;
+   while(true){const p=sites[k];s=(dist[row+q]+q*q-dist[row+p]-p*p)/(2*(q-p));if(s>cuts[k])break;k--;}
+   sites[++k]=q;cuts[k]=s;
+  }
+  cuts[k+1]=Infinity;k=0;
+  for(let x=1;x<=w;x++){while(cuts[k+1]<x)k++;const p=sites[k];out[(y-1)*w+x-1]=+(dist[row+p]+(x-p)**2>radius*radius);}
+ }
+ return out;
+}
+function sized(mask,w,h,mode,widthPx,base){
+ const radius=Math.ceil(widthPx/2);
+ const inset=insetForWidth(mask,w,h,radius);
+ if(mode==='contour'){
+  const geometry=contour(inset,w,h),original=base||contour(mask,w,h);
+  return {...geometry,warning:geometry.paths.length!==original.paths.length?'Neki uski delovi ili otvori menjaju se ili nestaju pri ovoj širini.':''};
+ }
+ const geometry=base||center(mask,w,h);
+ const fits=(x,y)=>x>=0&&x<w&&y>=0&&y<h&&inset[Math.floor(y)*w+Math.floor(x)];
+ const narrow=geometry.paths.some(path=>path.some((p,i)=>{
+  if(!fits(...p))return true;
+  if(!i)return false;
+  const a=path[i-1],steps=Math.ceil(Math.hypot(p[0]-a[0],p[1]-a[1]));
+  for(let j=1;j<steps;j++)if(!fits(a[0]+(p[0]-a[0])*j/steps,a[1]+(p[1]-a[1])*j/steps))return true;
+  return false;
+ }));
+ return {...geometry,warning:narrow?'Na nekim delovima LED NEON je širi od raspoloživog prostora. Proveri montažu ili izaberi užu traku.':''};
+}
+const api={contour,center,sized};if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.CNCNeon=api;
 })(typeof globalThis!=='undefined'?globalThis:this);
