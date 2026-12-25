@@ -21,6 +21,8 @@
     
     <link rel="stylesheet" href="/assets/css/main.css">
     <script defer src="/assets/js/main.js"></script>
+    <link rel="stylesheet" href="/assets/css/ai-chat.css?v=1">
+    <script type="module" src="/assets/js/ai-chat.js?v=1"></script>
     <style>@media(min-width:901px) and (max-width:1250px){.site-header nav{gap:14px}}@media(min-width:901px) and (max-width:1050px){.site-header nav{gap:10px;font-size:13px}.site-header{padding:0 2vw}}</style>
   </head>
   <body>
@@ -115,6 +117,30 @@
   <small>© 2026 Oblik. Sva prava zadržana.</small>
 </footer>
 
+    <aside id="oblik-chat" class="oblik-chat" data-prices="/ai-prices.json" data-endpoint="">
+  <button class="oblik-chat-launch" type="button" aria-expanded="false" aria-controls="oblik-chat-panel"><span aria-hidden="true">✦</span> Pitajte za cenu</button>
+  <section class="oblik-chat-panel" id="oblik-chat-panel" aria-label="Pitajte za cenu" hidden>
+    <header class="oblik-chat-head">
+      <div><strong>Pomoćnik za cene</strong><small id="oblik-chat-mode">Pretraga važećeg CNC cenovnika</small></div>
+      <button class="oblik-chat-close" type="button" aria-label="Zatvori razgovor">×</button>
+    </header>
+    <div class="oblik-chat-log" role="log" aria-live="polite" aria-relevant="additions text">
+      <div class="oblik-chat-message">Zdravo! Pitajte me o cenama sečenja, LED trakama, napajanjima i drugim opcijama.</div>
+    </div>
+    <div class="oblik-chat-suggestions" aria-label="Predlozi pitanja">
+      <button type="button">Koliko košta sečenje?</button>
+      <button type="button">Cena RGB LED trake?</button>
+      <button type="button">Koliko košta LED NEON?</button>
+    </div>
+    <form class="oblik-chat-form">
+      <label class="oblik-chat-sr" for="oblik-chat-input">Vaše pitanje</label>
+      <input id="oblik-chat-input" placeholder="Unesite pitanje…" maxlength="600" autocomplete="off" required>
+      <button type="submit">Pošalji</button>
+    </form>
+    <div class="oblik-chat-links"><a href="/cnc-kalkulator-ponuda-cene/">CNC kalkulator</a><button type="button" class="oblik-chat-reset">Novi razgovor</button></div>
+    <p class="oblik-chat-note">Procena nije konačna ponuda. Ne unosite lične podatke.</p>
+  </section>
+</aside>
+
   </body>
 </html>
-
