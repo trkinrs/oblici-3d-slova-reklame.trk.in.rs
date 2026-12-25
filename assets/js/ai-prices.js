@@ -42,7 +42,8 @@ function score(doc, terms) {
 export function retrieve(data, query, prior=[], limit=5) {
   const docs=priceDocuments(data), current=tokens(query), history=tokens(prior.slice(-2).join(' '));
   const neonOnly=current.includes('neon')&&!current.includes('cob');
-  const pool=neonOnly?docs.filter(d=>!['strips','install'].includes(d.id)):docs;
+  const wantsNeon=current.includes('neon')||history.includes('neon');
+  const pool=neonOnly?docs.filter(d=>!['strips','install'].includes(d.id)):docs.filter(d=>d.id!=='neon'||wantsNeon||(!current.includes('rgb')&&!current.some(t=>t.startsWith('trak'))));
   const ranked=pool.map(doc=>({doc,score:score(doc,current)*3+score(doc,history)})).filter(x=>x.score>0).sort((a,b)=>b.score-a.score);
   if (!ranked.length && /cen[aei]|kost|koliko|price|cost|how much|estimate/.test(normalize(query))) return docs.filter(d=>['cut','finish','quote'].includes(d.id)).slice(0,limit);
   return ranked.slice(0,limit).map(x=>x.doc);

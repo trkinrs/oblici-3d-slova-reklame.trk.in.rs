@@ -1,4 +1,4 @@
-import {retrieve} from './ai-prices.js';
+import {retrieve} from './ai-prices.js?v=2';
 const root=document.getElementById('oblik-chat');
 if(root){
   const q=s=>root.querySelector(s);
@@ -25,12 +25,15 @@ if(root){
       for(const href of urls){const a=document.createElement('a');a.href=href;a.textContent=href==='/#faq'?'Česta pitanja':'CNC kalkulator';links.append(a);}
       el.append(links);
     }
-    log.append(el); log.scrollTop=log.scrollHeight; return el;
+    log.append(el);
+    if(el.offsetHeight>log.clientHeight) log.scrollTop+=el.getBoundingClientRect().top-log.getBoundingClientRect().top;
+    else log.scrollTop=log.scrollHeight;
+    return el;
   }
   async function lookup(question, previous, signal){
     const res=await fetch(root.dataset.prices,{cache:'no-cache',signal});
     if(!res.ok) throw new Error('Cenovnik nije dostupan');
-    const docs=retrieve(await res.json(),question,previous.filter(m=>m.role==='user').map(m=>m.content),3);
+    const docs=retrieve(await res.json(),question,previous.filter(m=>m.role==='user').map(m=>m.content),2);
     if(!docs.length) return {answer:'Nisam pronašao odgovor u cenovniku. Možete pitati za sečenje, LED, napajanje, alubond ili kontaktirati Oblik.',sources:[]};
     return {answer:docs.map(d=>d.title+'\n'+d.text).join('\n\n'), sources:docs};
   }
