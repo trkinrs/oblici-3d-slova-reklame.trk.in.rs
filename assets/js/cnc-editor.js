@@ -345,7 +345,17 @@ addLetters(text,fontValue,spacing){const font=fontString(fontValue);
  const minX=Math.min(...entries.map(e=>e.left)),minY=Math.min(...entries.map(e=>e.top)),maxX=Math.max(...entries.map(e=>e.right)),maxY=Math.max(...entries.map(e=>e.bottom)),factor=Math.min(800/Math.max(1,maxX-minX),(y?540:350)/Math.max(1,maxY-minY));
  const added=entries.map(e=>{const image=letterImage(e.letter,font);return {image,name:'Slovo '+e.letter,recipe:{k:'l',c:e.letter,f:fontValue},x:100+(e.left-minX)*factor,y:80+(e.top-minY)*factor,w:image.width*factor,h:image.height*factor};});
  items.push(...added);selected=items.length-1;$('editor-use').checked=true;draw();change();
-},addImage(image,name,recipe=null){const snapshot=document.createElement('canvas');snapshot.width=image.width;snapshot.height=image.height;snapshot.getContext('2d').drawImage(image,0,0);const factor=Math.min(600/image.width,400/image.height);add({image:snapshot,name:name||'Oblik',recipe,uploaded:!recipe,x:200+(items.length%6)*30,y:80+(items.length%6)*30,w:image.width*factor,h:image.height*factor});},render(){if(!items.length)throw new Error('Dodaj bar jedan element u editor.');const b=extent(),x=Math.min(0,Math.floor(b.x)),y=Math.min(0,Math.floor(b.y)),w=Math.max(1000,Math.ceil(b.x+b.w))-x,h=Math.max(700,Math.ceil(b.y+b.h))-y,scale=Math.min(2,2000/w,1400/h);const c=document.createElement('canvas');c.width=Math.ceil(w*scale);c.height=Math.ceil(h*scale);c.editorUnitsPerPixel=1/scale;const ctx=c.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,c.width,c.height);ctx.scale(scale,scale);ctx.translate(-x,-y);paint(ctx,1,true);return c;},
+},addImage(image,name,recipe=null){const snapshot=document.createElement('canvas');snapshot.width=image.width;snapshot.height=image.height;snapshot.getContext('2d').drawImage(image,0,0);const factor=Math.min(600/image.width,400/image.height);add({image:snapshot,name:name||'Oblik',recipe,uploaded:!recipe,x:200+(items.length%6)*30,y:80+(items.length%6)*30,w:image.width*factor,h:image.height*factor});},
+// Put the processed upload into the editor. A later call with the same key
+// replaces that element in place (same position, width and rotation).
+putImage(image,name,key){
+ const snapshot=document.createElement('canvas');snapshot.width=image.width;snapshot.height=image.height;snapshot.getContext('2d').drawImage(image,0,0);
+ const index=items[selected]?.key===key?selected:items.findLastIndex(e=>e.key===key);
+ if(index<0){const factor=Math.min(600/image.width,400/image.height);add({image:snapshot,name:name||'Oblik',recipe:null,uploaded:true,key,x:200+(items.length%6)*30,y:80+(items.length%6)*30,w:image.width*factor,h:image.height*factor});return;}
+ const e=items[index],h=e.w*image.height/image.width;
+ items[index]={...e,image:snapshot,name:name||e.name,y:e.y+(e.h-h)/2,h};
+ selected=index;cancelCut();draw();change();
+},render(){if(!items.length)throw new Error('Dodaj bar jedan element u editor.');const b=extent(),x=Math.min(0,Math.floor(b.x)),y=Math.min(0,Math.floor(b.y)),w=Math.max(1000,Math.ceil(b.x+b.w))-x,h=Math.max(700,Math.ceil(b.y+b.h))-y,scale=Math.min(2,2000/w,1400/h);const c=document.createElement('canvas');c.width=Math.ceil(w*scale);c.height=Math.ceil(h*scale);c.editorUnitsPerPixel=1/scale;const ctx=c.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,c.width,c.height);ctx.scale(scale,scale);ctx.translate(-x,-y);paint(ctx,1,true);return c;},
 // Local projects include the actual pixels, even when no URL recipe exists.
 projectItems(){
  return items.map(({kind,name,x,y,w,h,angle=0,image,uploaded})=>({
