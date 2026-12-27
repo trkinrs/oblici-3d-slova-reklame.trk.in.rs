@@ -408,10 +408,8 @@ function setupCosts(){
  <header><h2>Procena cene</h2></header>
  <div class="cost-body-inner">
  <div class="cost-options">
- <label class="check"><input id="cost-alubond" type="checkbox"> Alubond podloga (${money(prices.alubond_m2)}/m²)</label>
  <label class="check"><input id="cost-finish" type="checkbox"> Šmirglanje i farbanje (+${money(prices.zavrsna_obrada)})</label>
  </div>
- <small id="cost-panel-note" hidden>Za svaku kopiju računamo pravougaonu podlogu prema prednjem obliku sa marginom sa svake strane. Dimenzije zaokružujemo naviše na ceo milimetar.</small>
  <div class="led-inset-row">
   <label class="check"><input id="cost-led" type="checkbox"> Postavi LED traku na distancer – sužen oblik</label>
   <label id="spacer-settings" hidden>Uvlačenje (mm)<input type="number" id="inset" min="0.01" step="any" required value="10"></label>
@@ -498,7 +496,7 @@ function setupCosts(){
   syncStrip();
   const detail=field('detail'),total=field('total');
   detail.replaceChildren();
-  const {led,neon,neonMode,finish,alubond,powerSupply}=read();
+  const {led,neon,neonMode,finish,powerSupply}=read();
    field('neon-options').hidden=!neon;
    // Colored lines from an image ignore the mode, inset, gap and end trim.
    const fromImage=!!result?.front?.neonMask||$('source-mode').value==='image'&&$('neon-from-color').checked;
@@ -524,7 +522,6 @@ function setupCosts(){
    info.append(' · ',link);
   }
   if(strip)info.append(' · '+money(strip.din_m)+'/m');
-  field('panel-note').hidden=!alubond;
   field('led-options').hidden=field('note').hidden=!led;
   $('spacer-settings').hidden=!$('cost-led').checked;
   let sum=0;
@@ -539,17 +536,6 @@ function setupCosts(){
   if($('bed').value==='1250x600')row('Sečenje stirodura',prices.stirodur);
   else row('Sečenje stiropora',prices.secenje);
   if(finish)row('Šmirglanje i farbanje',prices.zavrsna_obrada);
-  if(alubond){
-   if(!result){
-    total.textContent='Fiksno '+money(sum)+' · Generiši putanju za ukupnu cenu.';
-    return;
-   }
-   const {width,height}=result.backing;
-   const pieces=result.copies||1;
-   const area=width*height*pieces/1e6;
-   const size=(pieces>1?pieces+' × ':'')+width+' × '+height+' mm';
-   row('Alubond · '+size,Math.round(area*prices.alubond_m2*100)/100);
-  }
   if(!led){total.textContent=totalLabel+money(sum);return;}
   if(!strip){total.textContent='Izaberi dostupnu LED traku od 24 V.';return;}
   row('Izrada suženog oblika od stiropora',prices.distancer);
@@ -575,10 +561,10 @@ function setupCosts(){
  }
  panel.addEventListener('input',()=>{refresh();updateUrl();});
  function read(){
-  return {alubond:field('alubond').checked,finish:field('finish').checked,strip:selected()?.id||'',led:field('led').checked,neon:field('neon').checked,neonMode:field('neon-center').checked?'center':'contour',powerSupply:field('power').checked};
+  return {finish:field('finish').checked,strip:selected()?.id||'',led:field('led').checked,neon:field('neon').checked,neonMode:field('neon-center').checked?'center':'contour',powerSupply:field('power').checked};
  }
  function restore(data){
-  for(const key of ['alubond','led','neon','finish'])field(key).checked=data?.[key]===true;
+  for(const key of ['led','neon','finish'])field(key).checked=data?.[key]===true;
   field('power').checked=data?.powerSupply!==false;
   field('neon-center').checked=data?.neonMode==='center';
   field('neon-contour').checked=!field('neon-center').checked;
@@ -590,15 +576,17 @@ function setupCosts(){
  return {refresh,read,restore};
 }
 const costs=setupCosts();
- let fixedInitialized=false;
- function syncFixedScale(normalize=true){const enabled=$('fixed-scale').checked,b=CNCEditor.extent(),active=enabled&&$('editor-use').checked&&!!b;
-  $('fixed-scale-note').hidden=!enabled;
-  $('width').readOnly=active;
-  if(!enabled||!b)fixedInitialized=false;
-  if(active){if(!fixedInitialized&&normalize){try{const {editorWidth}=makeMask(true,true);CNCEditor.normalizeScale(Number($('width').value),editorWidth);fixedInitialized=true;}catch(error){$('fixed-scale').checked=false;$('width').readOnly=false;$('fixed-scale-note').hidden=true;CNCEditor.redraw();status(error.message,true);return false;}}if(fixedInitialized)$('width').value=Number((CNCEditor.extent().w*CNCEditor.fixedMmPerUnit).toFixed(3));}
+ let fixedInitialized=false,typedWidth=false,widthCommit=false;
+ // The board is always drawn with the real scale; the checkbox stays hidden only for old links/projects.
+ $('fixed-scale').checked=true;
+ function syncFixedScale(normalize=true,amend=true){const enabled=$('fixed-scale').checked,b=CNCEditor.extent(),active=enabled&&$('editor-use').checked&&!!b;
+  // Ignored elements keep the scale: reset only when the editor is really empty.
+  if(!enabled||!CNCEditor.extent(true))fixedInitialized=false;
+  if(active){if(!fixedInitialized&&normalize){try{const {editorWidth}=makeMask(true,true);CNCEditor.normalizeScale(Number($('width').value),editorWidth,amend);fixedInitialized=true;CNCEditor.redraw();return true;}catch(error){CNCEditor.redraw();status(error.message,true);return false;}}if(fixedInitialized&&!typedWidth)$('width').value=Number((CNCEditor.extent().w*CNCEditor.fixedMmPerUnit).toFixed(3));}
   CNCEditor.redraw();return true;
  }
- $('fixed-scale').addEventListener('change',()=>{fixedInitialized=false;if(!syncFixedScale()){invalidate();updateUrl();return;}invalidate();scheduleGenerate();});
+ // A new width rescales the whole drawing once typing is finished (Enter or leaving the field).
+ $('width').addEventListener('change',()=>{if(!$('editor-use').checked||!CNCEditor.extent()||!$('width').checkValidity()||!(Number($('width').value)>0))return;fixedInitialized=false;typedWidth=false;if(syncFixedScale(true,false)){widthCommit=true;CNCEditor.commit();}});
  $('bed').addEventListener('input',()=>CNCEditor.redraw());
  document.addEventListener('cnc-editor-drag-preview',()=>{if(fixedInitialized&&$('fixed-scale').checked&&$('editor-use').checked){const b=CNCEditor.extent();if(b)$('width').value=Number((b.w*CNCEditor.fixedMmPerUnit).toFixed(3));}});
 
@@ -677,11 +665,22 @@ function prepareOutline(){
  for(let x=0;x<w;x++){visit(x);visit((h-1)*w+x);}for(let y=0;y<h;y++){visit(y*w);visit(y*w+w-1);}
  while(head<tail){const i=queue[head++],x=i%w;if(x>0)visit(i-1);if(x<w-1)visit(i+1);if(i>=w)visit(i-w);if(i<w*(h-1))visit(i+w);}
  let enclosed=0;for(let i=0;i<mask.length;i++)if(!mask[i]&&!outside[i])enclosed++;
- const explicit=$('image-treatment').value==='outline';
- if(!explicit&&enclosed<=ink*4)return source;
- if(enclosed===0)throw new Error('Obris nije zatvoren. Zatvori prekid linije ili izaberi obradu „Silueta”.');
+ if(enclosed<=ink*4)return source;
  for(let i=0;i<mask.length;i++){const k=i*4,v=outside[i]?255:0;data[k]=data[k+1]=data[k+2]=v;data[k+3]=255;}g.putImageData(pixels,0,0);
  outlineNote='Prepoznat zatvoren obris: unutrašnjost je popunjena. Za očuvanje rupa izaberi Silueta. ';return c;
+}
+// "Zaglađivanje ivica slike": blur the 0/1 mask (two box passes ≈ Gaussian)
+// and keep the soft edge. The cut takes the half-way line of that edge, so
+// pixel stairs of an enlarged low-resolution image become smooth curves.
+function softenMask(mask,w,h,radius){
+ const r=Math.max(1,Math.round(radius));let a=Float32Array.from(mask),b=new Float32Array(a.length);
+ for(let pass=0;pass<2;pass++){
+  for(let y=0;y<h;y++){let sum=0;const row=y*w;for(let x=-r;x<=r;x++)sum+=a[row+Math.min(w-1,Math.max(0,x))];
+   for(let x=0;x<w;x++){b[row+x]=sum/(2*r+1);sum+=a[row+Math.min(w-1,x+r+1)]-a[row+Math.max(0,x-r)];}}
+  for(let x=0;x<w;x++){let sum=0;for(let y=-r;y<=r;y++)sum+=b[Math.min(h-1,Math.max(0,y))*w+x];
+   for(let y=0;y<h;y++){a[y*w+x]=sum/(2*r+1);sum+=b[Math.min(h-1,y+r+1)*w+x]-b[Math.max(0,y-r)*w+x];}}
+ }
+ return a;
 }
 function removeSpecks(mask,w,h,limit){
  if(!limit)return 0;
@@ -728,11 +727,18 @@ function makeMask(useEditor=true,measureOnly=false){
  }
  const removed=removeSpecks(mask,w,h,Number($('specks').value));
  if(removed){outlineNote+='Uklonjeno sitnih tačaka: '+removed+'. ';minX=w;minY=h;maxX=maxY=-1;for(let y=0;y<h;y++)for(let x=0;x<w;x++)if(mask[y*w+x]){minX=Math.min(minX,x);minY=Math.min(minY,y);maxX=Math.max(maxX,x);maxY=Math.max(maxY,y);}}
+ // Uploads follow the select; gallery shapes carry their own value; text is never blurred.
+ const edgeSmoothing=editing?0:source?.edgeSmoothing??($('source-mode').value==='image'?Number($('image-smooth').value):0);let soft=null;
+ if(edgeSmoothing>0&&maxX>=0){
+  soft=softenMask(mask,w,h,edgeSmoothing);minX=w;minY=h;maxX=maxY=-1;
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=y*w+x;mask[i]=soft[i]>=.5||neonFull?.[i]?1:0;if(mask[i]){minX=Math.min(minX,x);minY=Math.min(minY,y);maxX=Math.max(maxX,x);maxY=Math.max(maxY,y);}}
+  outlineNote+='Ivice slike su zaglađene. ';
+ }
  if(maxX<0)throw new Error('Nenađeni oblici: promeni prag ili obrni boje.');
  const originalWidth=maxX-minX+1,originalHeight=maxY-minY+1;
   if(measureOnly)return {editorWidth:originalWidth*prepared.width*(prepared.editorUnitsPerPixel||0.5)/w};
-  const fixedWidth=editing&&$('fixed-scale').checked&&fixedInitialized?originalWidth*CNCEditor.fixedMmPerUnit*prepared.width*(prepared.editorUnitsPerPixel||0.5)/w:null;
-  if(fixedWidth!==null)$('width').value=Number(fixedWidth.toFixed(3));
+  const fixedWidth=editing&&$('fixed-scale').checked&&fixedInitialized?typedWidth?Number($('width').value):originalWidth*CNCEditor.fixedMmPerUnit*prepared.width*(prepared.editorUnitsPerPixel||0.5)/w:null;
+  if(fixedWidth!==null&&document.activeElement!==$('width'))$('width').value=Number(fixedWidth.toFixed(3));
  const frontLeft=minX,frontTop=minY;
  const front={w:originalWidth,h:originalHeight,mask:null,dx:0,dy:0,neonMask:null};
  if(useEditor&&neonFull&&$('cost-neon').checked){
@@ -763,10 +769,14 @@ function makeMask(useEditor=true,measureOnly=false){
    }
   }
  }
- for(let i=0;i<cropped.length;i++)if(cropped[i]){
+ for(let i=0;i<cropped.length;i++){
+  const source_i=(Math.floor(i/W)+minY)*w+i%W+minX;
+  // Soft edge: alpha follows the blurred mask. Over white, the editor's
+  // threshold (luminance 128) then falls on the half-way line (+0.126).
+  if(soft&&!neonFull?.[source_i]){const v=cropped[i]?Math.max(.63,soft[source_i]+.126):Math.min(.62,soft[source_i]+.126);if(v>.13)pixels.data.set([24,61,56,Math.round(Math.min(1,v)*255)],i*4);continue;}
+  if(!cropped[i])continue;
   // Marked LED NEON pixels keep the marker color, so the editor still knows them.
-  const neon=neonFull?.[(Math.floor(i/W)+minY)*w+i%W+minX];
-  pixels.data.set(neon?NEON_MARK:[24,61,56,255],i*4);
+  pixels.data.set(neonFull?.[source_i]?NEON_MARK:[24,61,56,255],i*4);
  }
  rc.putImageData(pixels,0,0);
  return {mask:cropped,w:W,h:H,originalWidth,originalHeight,fixedWidth,front};
@@ -780,13 +790,9 @@ $('generate').addEventListener('click',()=>{
   [options.bedX,options.bedY]=$('bed').value.split('x').map(Number);
   options.endPosition='top-right';options.positioning='relative';options.direction='down';options.segmentLength=Number($('segment-length').value);options.sheet=$('sheet').value==='board'?$('bed').value:'none';options.copies=Number($('copies').value);options.copyGap=Number($('copy-gap').value);options.packagingFrame=$('packaging-frame').checked;options.frameShape=$('frame-shape').value;options.route=$('route').value;options.smoothing=Number($('smoothing').value);const {mask,w,h,originalWidth,originalHeight,fixedWidth,front}=makeMask();
   if(fixedWidth!==null)options.width=fixedWidth;
-  const backing={
-   width:Math.ceil(options.width+2*options.margin),
-   height:Math.ceil(options.width*originalHeight/originalWidth+2*options.margin)
-  };
   front.scale=options.width/originalWidth;
   if($('cost-led').checked)options.width*=w/originalWidth;
-  result=FoamCNC.plan(mask,w,h,options);result.backing=backing;result.front=front;costs.refresh();$('code').textContent=result.code;$('code-line-count').textContent='('+result.code.trimEnd().split(/\r?\n/).length.toLocaleString('sr-Latn')+' linija)';$('progress').disabled=false;$('progress').value=1000;$('confirm').disabled=false;loadGcode();
+  result=FoamCNC.plan(mask,w,h,options);result.front=front;costs.refresh();$('code').textContent=result.code;$('code-line-count').textContent='('+result.code.trimEnd().split(/\r?\n/).length.toLocaleString('sr-Latn')+' linija)';$('progress').disabled=false;$('progress').value=1000;$('confirm').disabled=false;loadGcode();
   const stats=[[result.count,'zatvorenih kontura'],[result.entries,'ulaznih proreza'],[result.totalX.toFixed(1)+' × '+result.totalY.toFixed(1),result.copies?'mm · ploča':'mm sa marginama'],[result.minutes.toFixed(1),'min · bez ubrzanja'],[(result.length/1000).toFixed(2),'m ukupne putanje']];
   // Only finished edges, excluding entry cuts, packaging and travel.
   let ledMm=0;
@@ -806,15 +812,51 @@ $('generate').addEventListener('click',()=>{
 // The uploaded file goes straight into the editor; threshold and other image
 // options rebuild that element instead of needing a separate add button.
 let uploadKey=0,uploadTimer=null;
+// Help popup: one sample image processed the same way as the real options.
+function drawTreatmentExamples(){
+ const w=240,h=120,c=document.createElement('canvas');c.width=w;c.height=h;const g=c.getContext('2d');
+ g.fillStyle='#fff';g.fillRect(0,0,w,h);
+ g.fillStyle='#111';g.beginPath();g.arc(45,60,34,0,2*Math.PI);g.arc(45,60,16,0,2*Math.PI,true);g.fill();
+ g.strokeStyle='#111';g.lineWidth=3;g.beginPath();g.arc(122,60,32,0,2*Math.PI);g.stroke();
+ g.fillStyle='#f6dc72';g.fillRect(170,28,62,64);
+ const data=g.getImageData(0,0,w,h).data,lum=i=>.2126*data[i*4]+.7152*data[i*4+1]+.0722*data[i*4+2];
+ const fill=mask=>{const out=new Uint8Array(w*h),q=new Int32Array(w*h);let head=0,tail=0;const visit=i=>{if(!mask[i]&&!out[i]){out[i]=1;q[tail++]=i;}};
+  for(let x=0;x<w;x++){visit(x);visit((h-1)*w+x);}for(let y=0;y<h;y++){visit(y*w);visit(y*w+w-1);}
+  while(head<tail){const i=q[head++],x=i%w;if(x>0)visit(i-1);if(x<w-1)visit(i+1);if(i>=w)visit(i-w);if(i<w*(h-1))visit(i+w);}
+  return mask.map((_,i)=>out[i]?0:1);};
+ const dark=new Uint8Array(w*h).map((_,i)=>lum(i)<128?1:0);
+ const any=new Uint8Array(w*h).map((_,i)=>Math.min(data[i*4],data[i*4+1],data[i*4+2])<245?1:0);
+ const masks={silhouette:dark,fill:fill(dark),outer:fill(any)};
+ for(const view of document.querySelectorAll('#treatment-dialog canvas')){
+  const v=view.getContext('2d');
+  if(view.dataset.treatment==='source'){v.drawImage(c,0,0);continue;}
+  const image=v.createImageData(w,h),mask=masks[view.dataset.treatment];
+  for(let i=0;i<mask.length;i++)image.data.set(mask[i]?[24,61,56,255]:[244,248,244,255],i*4);
+  v.putImageData(image,0,0);
+ }
+}
 function syncNeonColor(){$('neon-color-row').hidden=!$('neon-from-color').checked;$('neon-tolerance-value').value=$('neon-tolerance').value;}
 for(const id of ['neon-from-color','neon-tolerance'])$(id).addEventListener('input',syncNeonColor);
 $('neon-from-color').addEventListener('change',()=>{if($('neon-from-color').checked&&!$('cost-neon').checked){$('cost-neon').checked=true;$('cost-neon').dispatchEvent(new Event('input',{bubbles:true}));}});
 syncNeonColor();
+// Large scans (e.g. a 1200 × 600 mm board at 300 dpi ≈ 100 MP) are reduced to
+// 4096 px on the longer side. Processing never uses more than 2048 px, so the
+// cut is the same; memory use and project size stay small.
+const SOURCE_LIMIT=4096;let shrinkNote='';
+function shrinkSource(img){
+ const w=img.naturalWidth||img.width,h=img.naturalHeight||img.height,k=SOURCE_LIMIT/Math.max(w,h);shrinkNote='';
+ if(k>=1)return img;
+ const c=document.createElement('canvas');c.width=Math.max(1,Math.round(w*k));c.height=Math.max(1,Math.round(h*k));
+ const g=c.getContext('2d');g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';g.drawImage(img,0,0,c.width,c.height);
+ if(!c.width||g.getImageData(0,0,1,1).data.length!==4)throw new Error('Slika je prevelika za ovaj pregledač.');
+ shrinkNote='Slika je umanjena sa '+w+' × '+h+' na '+c.width+' × '+c.height+' px; obrada ionako koristi najviše 2048 px. ';
+ return c;
+}
 function putUpload(version){
  uploadKey=version;try{makeMask(false);CNCEditor.putImage(raster,$('filename').textContent,'upload-'+version);$('editor-note').textContent='Slika je dodata. Promena praga ili obrade slike zamenjuje ovaj element na istom mestu.';return true;}
  catch(error){status('Slika nije dodata u editor. '+error.message,true);return false;}
 }
-for(const id of ['threshold','invert','specks','image-treatment','neon-from-color','neon-color','neon-tolerance'])$(id).addEventListener('input',()=>{
+for(const id of ['threshold','invert','image-smooth','specks','image-treatment','neon-from-color','neon-color','neon-tolerance'])$(id).addEventListener('input',()=>{
  if($('source-mode').value!=='image'||!source||uploadKey!==loadVersion)return;
  clearTimeout(uploadTimer);uploadTimer=setTimeout(()=>{if(source&&uploadKey===loadVersion&&putUpload(loadVersion))status('Slika u editoru je osvežena prema novim podešavanjima.');},250);
 });
@@ -823,10 +865,12 @@ $('file').addEventListener('change',async()=>{
  $('filename').textContent=file.name;
  if(!['image/png','image/jpeg','image/webp'].includes(file.type)||file.size>15*1024*1024){status('Izaberi PNG, JPG ili WebP sliku do 15 MB.',true);return;}
  const url=URL.createObjectURL(file);status('Učitavanje slike…');
- try{const img=new Image();img.src=url;await img.decode();if(version!==loadVersion)return;if(img.naturalWidth*img.naturalHeight>40000000)throw new Error('Slika je prevelika. Smanji je na manje od 40 megapiksela.');source=img;syncShareLink();if(putUpload(version))status('Slika je dodata u editor. Prag i obrada slike odmah menjaju ovaj element.');draw();scheduleGenerate();}catch(error){if(version===loadVersion)status('Slika nije učitana. '+error.message,true);}finally{URL.revokeObjectURL(url);}
+ try{const img=new Image();img.src=url;await img.decode();if(version!==loadVersion)return;source=shrinkSource(img);syncShareLink();if(putUpload(version))status(shrinkNote+'Slika je dodata u editor. Prag i obrada slike odmah menjaju ovaj element.');draw();scheduleGenerate();}catch(error){if(version===loadVersion)status('Slika nije učitana. '+error.message,true);}finally{URL.revokeObjectURL(url);}
 });
 
-for(const id of ['threshold','invert','neon-from-color','neon-color','neon-tolerance','cost-led','cost-neon','cost-neon-contour','cost-neon-center','neon-inset','neon-channel','neon-spur','neon-trim','neon-straight','neon-gap','neon-manual','inset','width','margin','feed','heat','bed','smoothing','segment-length','route','packaging-frame','frame-shape','sheet','copies','copy-gap','specks','image-treatment','text-input','text-font','text-spacing','editor-connection'])$(id).addEventListener('input',()=>{invalidate();textPreview();$('sheet-settings').hidden=$('sheet').value==='none';$('threshold-value').value=$('threshold').value;status($('auto-generate').checked?'Podešavanja su promenjena. Pripremam novu putanju…':'Podešavanja su promenjena. Ponovo generiši putanju.');scheduleGenerate();});
+// Width waits until typing is finished (Enter, leaving the field or the arrows).
+const settingChanged=()=>{invalidate();textPreview();$('sheet-settings').hidden=$('sheet').value==='none';$('threshold-value').value=$('threshold').value;status($('auto-generate').checked?'Podešavanja su promenjena. Pripremam novu putanju…':'Podešavanja su promenjena. Ponovo generiši putanju.');scheduleGenerate();};
+for(const id of ['threshold','invert','image-smooth','neon-from-color','neon-color','neon-tolerance','cost-led','cost-neon','cost-neon-contour','cost-neon-center','neon-inset','neon-channel','neon-spur','neon-trim','neon-straight','neon-gap','neon-manual','inset','margin','feed','heat','bed','smoothing','segment-length','route','packaging-frame','frame-shape','sheet','copies','copy-gap','specks','image-treatment','text-input','text-font','text-spacing','editor-connection'])$(id).addEventListener('input',settingChanged);$('width').addEventListener('change',settingChanged);
 $('text-font').addEventListener('change',loadTextFont);
 $('source-mode').addEventListener('change',()=>{++loadVersion;source=null;invalidate();const text=$('source-mode').value==='text';$('text-panel').hidden=!text;$('image-panel').hidden=$('source-mode').value!=='image';$('image-processing').hidden=$('source-mode').value!=='image';$('gallery-panel').hidden=$('source-mode').value!=='gallery';$('image-treatment').disabled=$('source-mode').value!=='image';$('file').value='';$('invert').checked=false;textPreview();status(text?'Unesi tekst, izaberi font i generiši putanju.':$('source-mode').value==='gallery'?'Izaberi oblik iz galerije.':'Učitaj sliku.');scheduleGenerate();});
 const modes=document.querySelectorAll('.source-tabs input');
@@ -845,7 +889,7 @@ function upgradeBoard(settings,xps){
  if(!settings.bed)settings.bed=xps||['1200x600','1250x600'].includes(settings.sheet)?'1250x600':'1000x500';
  if(['1000x500','1200x600','1250x600'].includes(settings.sheet))settings.sheet='board';
 }
-const shareIds=['source-mode','text-input','text-font','text-spacing','threshold','invert','inset','width','margin','feed','heat','bed','fixed-scale','smoothing','segment-length','route','packaging-frame','frame-shape','sheet','copies','copy-gap','specks','image-treatment','editor-connection','editor-use','auto-generate','neon-inset','neon-channel','neon-spur','neon-trim','neon-straight','neon-gap','neon-from-color','neon-color','neon-tolerance'];
+const shareIds=['source-mode','text-input','text-font','text-spacing','threshold','invert','image-smooth','inset','width','margin','feed','heat','bed','fixed-scale','smoothing','segment-length','route','packaging-frame','frame-shape','sheet','copies','copy-gap','specks','image-treatment','editor-connection','editor-use','auto-generate','neon-inset','neon-channel','neon-spur','neon-trim','neon-straight','neon-gap','neon-from-color','neon-color','neon-tolerance'];
 const isDefault=el=>el.type==='checkbox'?el.checked===el.defaultChecked:el.tagName==='SELECT'?[...el.options].every(o=>o.selected===o.defaultSelected):el.value===el.defaultValue;
 let restoring=false;
 function shareUrl(){const params=new URLSearchParams();for(const id of shareIds){const el=$(id);if(!isDefault(el))params.set(id,el.type==='checkbox'?(el.checked?'1':'0'):el.value);}
@@ -866,7 +910,7 @@ function syncShareLink(){
 }
 function updateUrl(){syncShareLink();if(!restoring)history.replaceState(null,'',shareUrl().url);}
 for(const id of shareIds)$(id).addEventListener(id==='source-mode'||$(id).type==='checkbox'?'change':'input',updateUrl);
-document.addEventListener('cnc-editor-change',()=>{if(!restoring)syncFixedScale();updateUrl();});
+document.addEventListener('cnc-editor-change',()=>{typedWidth=widthCommit;widthCommit=false;if(!restoring)syncFixedScale();updateUrl();});
 
 // Rebuild an editor element from its recipe: text, single letter, gallery shape or a split part.
 async function buildRecipe(recipe){
@@ -885,8 +929,8 @@ async function buildRecipe(recipe){
  if(recipe.k==='p'){const parts=CNCEditor.splitImage(await buildRecipe(recipe.of),30);if(parts.length!==recipe.n||!parts[recipe.i])throw new Error('Delovi se ne poklapaju.');return parts[recipe.i].image;}
  const previous=source;
  try{
-  if(recipe.k==='t'){await fontReady(String(recipe.f),String(recipe.t));source=renderText(recipe);}
-  else if(recipe.k==='g'){const url=new URL(String(recipe.s),location.href);if(url.origin!==location.origin)throw new Error('Oblik nije sa ovog sajta.');const img=new Image();img.src=url.href;await img.decode();source=img;}
+  if(recipe.k==='t'){await fontReady(String(recipe.f),String(recipe.t));source=renderText(recipe);source.edgeSmoothing=0;}
+  else if(recipe.k==='g'){const url=new URL(String(recipe.s),location.href);if(url.origin!==location.origin)throw new Error('Oblik nije sa ovog sajta.');const img=new Image();img.src=url.href;await img.decode();img.edgeSmoothing=galleryEdge(url.pathname);source=img;}
   else throw new Error('Nepoznat element.');
   makeMask(false);return raster;
  }finally{source=previous;}
@@ -903,6 +947,8 @@ async function restoreFromUrl(){const params=new URLSearchParams(location.search
   if(board.sheet)params.set('sheet',board.sheet);
   if(params.get('silhouette')==='1')params.set('image-treatment','outer');
   else if(params.get('fill-interiors')==='1')params.set('image-treatment','fill');
+  // "Zatvoren obris" was merged into "Popuni otvore".
+  if(params.get('image-treatment')==='outline')params.set('image-treatment','fill');
   // Source mode resets some options (e.g. invert), so apply it before the rest.
   if(params.has('source-mode')&&[...$('source-mode').options].some(o=>o.value===params.get('source-mode'))){$('source-mode').value=params.get('source-mode');$('source-mode').dispatchEvent(new Event('change'));}
   for(const id of shareIds){if(id==='source-mode'||id==='editor-use'||!params.has(id))continue;const el=$(id),value=params.get(id);if(el.type==='checkbox')el.checked=value==='1';else if(el.tagName==='SELECT'){if([...el.options].some(o=>o.value===value))el.value=value;}else el.value=value;}
@@ -913,7 +959,7 @@ async function restoreFromUrl(){const params=new URLSearchParams(location.search
    $('editor-note').textContent=failed<0?'Raspored iz linka nije mogao da se učita.':failed?'Raspored je učitan, ali '+failed+' element(a) nije moglo da se napravi ponovo.':'Raspored iz linka je učitan.';
   }
   if(params.has('editor-use'))$('editor-use').checked=params.get('editor-use')==='1';
-  fixedInitialized=$('fixed-scale').checked&&!!CNCEditor.extent();syncFixedScale(false);
+  const wasFixed=$('fixed-scale').checked;$('fixed-scale').checked=true;fixedInitialized=wasFixed&&!!CNCEditor.extent();syncFixedScale(!wasFixed);
   invalidate();scheduleGenerate();
  }finally{restoring=false;syncNeonColor();syncShareLink();}
 }
@@ -998,8 +1044,10 @@ function setupProjects(){
    if(p?.format!=='CNC Studio'||p.version!==1||!p.settings||typeof p.filename!=='string')throw new Error('Izaberi CNC Studio projekat verzije 1.');
    if(p.settings.silhouette)p.settings['image-treatment']='outer';
    else if(p.settings['fill-interiors'])p.settings['image-treatment']='fill';
+   if(p.settings['image-treatment']==='outline')p.settings['image-treatment']='fill';
    upgradeBoard(p.settings,p.costs?.xps);
    if(p.settings['fixed-scale']===undefined)p.settings['fixed-scale']=false;
+   if(p.settings['image-smooth']===undefined)p.settings['image-smooth']='0';
    for(const id of fields){
     const el=$(id),v=p.settings[id];
     if(el.type==='checkbox'?typeof v!=='boolean':typeof v!=='string')throw new Error('Neispravno polje '+id);
@@ -1038,7 +1086,7 @@ function setupProjects(){
    }
    syncNeonColor();
    source=image;$('filename').textContent=p.filename;neonEdit.load(neonLines);
-   commit();fixedInitialized=$('fixed-scale').checked&&!!CNCEditor.extent();syncFixedScale(false);costs.restore(p.settings.spacer?{...p.costs,led:true}:p.costs);syncMaterial();
+   commit();const wasFixed=$('fixed-scale').checked;$('fixed-scale').checked=true;fixedInitialized=wasFixed&&!!CNCEditor.extent();syncFixedScale(!wasFixed);costs.restore(p.settings.spacer?{...p.costs,led:true}:p.costs);syncMaterial();
    $('text-input').dispatchEvent(new Event('input'));loadTextFont();
    $('editor-note').textContent='Projekat je učitan. Izaberi element za uređivanje.';
    info.textContent='Učitano: '+file.name+' · Proveri dimenzije, grejanje i brzinu pre sečenja.';
@@ -1057,6 +1105,44 @@ function setupProjects(){
 }
 textPreview();loadTextFont();
 setupProjects();
+// Explanations under form fields become "?" buttons next to the field title,
+// so the form stays short. The text is read when opened, so notes that the
+// code updates stay current; a hidden note hides its button too.
+function compactHelp(){
+ const dialog=document.createElement('dialog');dialog.className='help-dialog';
+ dialog.innerHTML='<p></p><form method="dialog"><button>Zatvori</button></form>';document.body.append(dialog);
+ const skip=new Set(['project-info','cost-strip-info','neon-image-note']);
+ const anchors={'neon-channel-note':()=>$('neon-channel').parentElement,'text-font-note':()=>$('text-font').parentElement,'cost-neon-note':()=>$('cost-neon').parentElement};
+ function place(button,target,small){
+  if(!target){small.before(button);return;}
+  if(target.id==='treatment-help'){place(button,$('image-treatment').parentElement,small);return;}
+  if(target.tagName==='LABEL'&&!target.classList.contains('check')){
+   const title=[...target.childNodes].find(n=>n.nodeType===3&&n.textContent.trim());
+   if(title)title.after(button);else target.prepend(button);return;
+  }
+  if(['SELECT','INPUT','OUTPUT'].includes(target.tagName)&&target.parentElement.tagName==='LABEL'){place(button,target.parentElement,small);return;}
+  if(target.classList.contains('cnc-fields')&&target.querySelector('label')){place(button,target.querySelector('label'),small);return;}
+  target.append(button);
+ }
+ const notes=[...document.querySelectorAll('aside.cnc-controls small, #cnc-costs small')].filter(small=>!skip.has(small.id)&&!small.closest('.cnc-upload'));
+ for(const small of notes){
+  const target=anchors[small.id]?.()||small.previousElementSibling||small.parentElement.previousElementSibling;
+  const treatment=small.previousElementSibling?.id==='treatment-help';
+  const button=document.createElement('button');button.type='button';button.className='help-q';button.textContent='?';
+  button.setAttribute('aria-label','Objašnjenje');button.title=small.textContent.trim().slice(0,120);
+  button.addEventListener('click',event=>{
+   event.preventDefault();
+   if(treatment){$('treatment-note').textContent=small.textContent.trim();drawTreatmentExamples();$('treatment-dialog').showModal();return;}
+   dialog.querySelector('p').textContent=small.textContent.trim();dialog.showModal();
+  });
+  place(button,target,small);
+  small.classList.add('help-text');button.hidden=small.hidden;
+  new MutationObserver(()=>{button.hidden=small.hidden;button.title=small.textContent.trim().slice(0,120);}).observe(small,{attributes:true,attributeFilter:['hidden'],childList:true,characterData:true,subtree:true});
+ }
+ $('treatment-help').remove();
+ for(const button of document.querySelectorAll('.help-q[data-help]')){button.title=button.dataset.help.slice(0,120);button.addEventListener('click',event=>{event.preventDefault();event.stopPropagation();dialog.querySelector('p').textContent=button.dataset.help;dialog.showModal();});}
+}
+compactHelp();
 function setupZoom(view){
  const frame=document.createElement('div'),bar=document.createElement('div');
  frame.className='zoom-frame';
@@ -1087,6 +1173,8 @@ function setupZoom(view){
  },{passive:false});
 }
 for(const id of ['editor-canvas','preview','gcode-preview','led-preview'])setupZoom($(id));
+// Undo/redo sit in the editor's zoom bar, left of the zoom buttons.
+{const history=document.querySelector('.editor-history'),bar=$('editor-canvas').closest('.zoom-frame')?.previousElementSibling;if(history&&bar?.classList.contains('zoom-bar'))bar.querySelector('span').after(history);}
 $('progress').addEventListener('input',draw);$('show-image').addEventListener('change',()=>{draw();updateUrl();});
 $('confirm').addEventListener('change',()=>{$('download').disabled=!result||!$('confirm').checked;});
 $('download').addEventListener('click',()=>{if(!result||!$('confirm').checked)return;const url=URL.createObjectURL(new Blob([result.code],{type:'text/plain'})),a=document.createElement('a');a.href=url;const sourceName=$('editor-use').checked?'oblik-sa-postoljem':$('source-mode').value==='text'?$('text-input').value:($('file').files[0]?.name||$('filename').textContent);
@@ -1097,6 +1185,7 @@ const exampleButtons=[...document.querySelectorAll('.cnc-example[data-image]')];
 function clearExample(){for(const button of exampleButtons)button.setAttribute('aria-pressed','false');}
 // Queue every click so loading a second shape never cancels the first addition.
 let galleryQueue=Promise.resolve();
+function galleryEdge(path){const button=[...exampleButtons].find(b=>new URL(b.dataset.image,location.href).pathname===path);return Number(button?.dataset.smooth||0);}
 for(const button of exampleButtons)button.addEventListener('click',()=>{
  galleryQueue=galleryQueue.then(async()=>{
   status('Učitavanje oblika…');
@@ -1105,7 +1194,7 @@ for(const button of exampleButtons)button.addEventListener('click',()=>{
   $('source-mode').value='gallery';$('source-mode').dispatchEvent(new Event('change'));
   $('filename').textContent=button.dataset.title;
   $('threshold').value='128';$('threshold-value').value='128';
-  source=img;makeMask(false);CNCEditor.addImage(raster,button.dataset.title,{k:'g',s:new URL(img.src).pathname,n:button.dataset.title});
+  img.edgeSmoothing=Number(button.dataset.smooth||0);source=img;makeMask(false);CNCEditor.addImage(raster,button.dataset.title,{k:'g',s:new URL(img.src).pathname,n:button.dataset.title});
   clearExample();button.setAttribute('aria-pressed','true');
   $('editor-note').textContent=button.dataset.title+' je dodat. Prevuci element na željeno mesto; donji desni ugao menja veličinu. Svaki klik u galeriji dodaje novi element.';
   status('Oblik je dodat u editor. Rasporedi elemente po želji.');

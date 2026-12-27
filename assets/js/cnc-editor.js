@@ -1,27 +1,38 @@
 (() => {
 'use strict';
 const $=id=>document.getElementById(id),canvas=$('editor-canvas'),g=canvas.getContext('2d'),items=[];let selected=-1,drag=null,cut_mode=null;
-const change=()=>document.dispatchEvent(new Event('cnc-editor-change'));
+// Undo: every committed change stores shallow copies of the items (images are shared, never mutated).
+const history=[],future=[],undoButton=$('editor-undo'),redoButton=$('editor-redo');let undoing=false,nudging=false;
+function snapshot(){return {items:items.map(e=>({...e})),selected};}
+function sameItems(a,b){return a.length===b.length&&a.every((e,i)=>{const f=b[i],k=Object.keys(e);return k.length===Object.keys(f).length&&k.every(key=>e[key]===f[key]);});}
+function syncUndo(){if(undoButton)undoButton.disabled=history.length<2;if(redoButton)redoButton.disabled=!future.length;}
+function remember(){const last=history[history.length-1];if(last&&sameItems(last.items,items)){last.selected=selected;return;}if(nudging&&last?.nudge&&Date.now()-last.time<1000&&history.length>1)history.pop();future.length=0;history.push({...snapshot(),nudge:nudging,time:Date.now()});if(history.length>60)history.shift();syncUndo();}
+const change=()=>{if(!undoing)remember();document.dispatchEvent(new Event('cnc-editor-change'));};
+history.push(snapshot());
  // World geometry stays fixed at 1.25 mm/unit; the viewport can zoom independently.
  const fixedMmPerUnit=1.25,editorLimit=6000;
  let view={scale:1,x:0,y:0};
- function extent(){if(!items.length)return null;const b=items.map(itemBounds),x=Math.min(...b.map(v=>v.x)),y=Math.min(...b.map(v=>v.y));return {x,y,w:Math.max(...b.map(v=>v.x+v.w))-x,h:Math.max(...b.map(v=>v.y+v.h))-y};}
+ // Ignored elements stay on screen (and keep the scale) but are not cut.
+ function extent(all=false){const list=all?items:items.filter(e=>!e.ignored);if(!list.length)return null;const b=list.map(itemBounds),x=Math.min(...b.map(v=>v.x)),y=Math.min(...b.map(v=>v.y));return {x,y,w:Math.max(...b.map(v=>v.x+v.w))-x,h:Math.max(...b.map(v=>v.y+v.h))-y};}
  function drawBoard(){const [bw,bh]=$('bed').value.split('x').map(Number),w=bw/fixedMmPerUnit,h=bh/fixedMmPerUnit;g.save();g.fillStyle='#edf5ed';g.fillRect(0,0,w,h);g.strokeStyle='#467d6b';g.lineWidth=2;g.strokeRect(0,0,w,h);g.fillStyle='#356454';g.font='16px sans-serif';g.textAlign='left';g.fillText(bw+' × '+bh+' mm',10,22);g.restore();}
  function boardSize(){return $('bed').value.split('x').map(n=>Number(n)/fixedMmPerUnit);}
+ function outsideItems(){const [w,h]=boardSize(),eps=0.001;return items.filter(e=>{if(e.ignored)return false;const b=itemBounds(e);return b.x< -eps||b.y< -eps||b.x+b.w>w+eps||b.y+b.h>h+eps;});}
  function outsideBoard(){const b=extent();if(!b)return false;const [w,h]=boardSize(),eps=0.001;return b.x< -eps||b.y< -eps||b.x+b.w>w+eps||b.y+b.h>h+eps;}
  function fitView(){
-  const b=extent();if(!b||b.x>=0&&b.y>=0&&b.x+b.w<=1000&&b.y+b.h<=700)return {scale:1,x:0,y:0};
+  const b=extent(true);if(!b||b.x>=0&&b.y>=0&&b.x+b.w<=1000&&b.y+b.h<=700)return {scale:1,x:0,y:0};
   const left=Math.min(0,b.x)-24,top=Math.min(0,b.y)-24,right=Math.max(1000,b.x+b.w)+24,bottom=Math.max(700,b.y+b.h)+24;
   const scale=Math.min(1000/(right-left),700/(bottom-top));
   return {scale,x:(1000-(right-left)*scale)/2-left*scale,y:(700-(bottom-top)*scale)/2-top*scale};
  }
  function worldTransform(){g.translate(view.x,view.y);g.scale(view.scale,view.scale);}
- function normalizeScale(width,inkWidth){
+ function normalizeScale(width,inkWidth,amend=true){
   const b=extent();if(!b)return;
   const k=width/((inkWidth||b.w)*fixedMmPerUnit);
   if(!Number.isFinite(k)||k<=0||b.w*k>editorLimit||b.h*k>editorLimit)throw new Error('Dimenzije su izvan podržanog radnog prostora editora.');
   const [bw,bh]=boardSize(),x=Math.max(0,Math.min(b.x,Math.max(0,bw-b.w*k))),y=Math.max(0,Math.min(b.y,Math.max(0,bh-b.h*k)));
-  for(const item of items){item.x=x+(item.x-b.x)*k;item.y=y+(item.y-b.y)*k;item.w*=k;item.h*=k;}draw();
+  for(const item of items){item.x=x+(item.x-b.x)*k;item.y=y+(item.y-b.y)*k;item.w*=k;item.h*=k;}
+  // The automatic first scaling belongs to the step that added the items.
+  if(amend&&history.length>1)history[history.length-1]=snapshot();draw();
  }
 // Keep the full raster box for snapshots/old shared cut recipes. The selection
 // and board fit use the actual visible contour, not its transparent corners.
@@ -66,6 +77,59 @@ function itemBounds(item){
  }
  return {x:minX,y:minY,w:maxX-minX,h:maxY-minY};
 }
+// Chamfer (3-4) distance from every pixel to the nearest set pixel of mask.
+function chamfer(mask,w,h){
+ const d=new Int32Array(w*h),big=1<<29;
+ for(let i=0;i<d.length;i++)d[i]=mask[i]?0:big;
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=y*w+x;let v=d[i];if(!v)continue;
+  if(x)v=Math.min(v,d[i-1]+3);if(y){v=Math.min(v,d[i-w]+3);if(x)v=Math.min(v,d[i-w-1]+4);if(x<w-1)v=Math.min(v,d[i-w+1]+4);}d[i]=v;}
+ for(let y=h-1;y>=0;y--)for(let x=w-1;x>=0;x--){const i=y*w+x;let v=d[i];if(!v)continue;
+  if(x<w-1)v=Math.min(v,d[i+1]+3);if(y<h-1){v=Math.min(v,d[i+w]+3);if(x<w-1)v=Math.min(v,d[i+w+1]+4);if(x)v=Math.min(v,d[i+w-1]+4);}d[i]=v;}
+ return d;
+}
+// "Oboj": the element becomes its own filled silhouette, never thicker.
+// Every hole is filled. Thin white lines that run from the inside to the edge
+// are closed too, but the outer outline (gaps between letters, notches,
+// inner corners) stays exactly as drawn. LED NEON marker pixels keep their color.
+function filledImage(e){
+ if(e.filled?.source===e.image)return e.filled.canvas;
+ const w=e.image.width,h=e.image.height,c=document.createElement('canvas');c.width=w;c.height=h;
+ const ctx=c.getContext('2d',{willReadFrequently:true});ctx.drawImage(e.image,0,0);
+ const pixels=ctx.getImageData(0,0,w,h),data=pixels.data,size=Math.max(w,h);
+ const r=Math.max(2,Math.round(size*.03)),thin=3*Math.max(2,Math.round(size*.005)),P=r+2,W=w+2*P,H=h+2*P;
+ const ink=new Uint8Array(W*H);
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++){const k=(y*w+x)*4;if(data[k+3]>=128&&!(data[k]>230&&data[k+1]>230&&data[k+2]>230))ink[(y+P)*W+x+P]=1;}
+ const queue=new Int32Array(W*H);
+ // Flood the background from the border; blocked pixels stay unreached.
+ function outsideOf(blocked){
+  const out=new Uint8Array(W*H);let head=0,tail=0;
+  const visit=i=>{if(!out[i]&&!blocked[i]){out[i]=1;queue[tail++]=i;}};
+  for(let x=0;x<W;x++){visit(x);visit((H-1)*W+x);}for(let y=0;y<H;y++){visit(y*W);visit(y*W+W-1);}
+  while(head<tail){const i=queue[head++],x=i%W;if(x>0)visit(i-1);if(x<W-1)visit(i+1);if(i>=W)visit(i-W);if(i<W*(H-1))visit(i+W);}
+  return out;
+ }
+ // Closing (grow by r, shrink by r) finds narrow gaps open to the outside.
+ const grow=chamfer(ink,W,H),outsideGrown=new Uint8Array(W*H);
+ for(let i=0;i<grow.length;i++)outsideGrown[i]=grow[i]>3*r?1:0;
+ const shrink=chamfer(outsideGrown,W,H),outside=outsideOf(ink),seen=new Uint8Array(W*H),blocked=ink.slice();
+ // Keep only gap regions that are thin everywhere (a white line). Wider ones
+ // such as spaces between letters or rounded inner corners stay outside.
+ for(let s=0;s<W*H;s++){
+  if(seen[s]||!outside[s]||shrink[s]<=3*r)continue;
+  let head=0,tail=0,widest=0;seen[s]=1;queue[tail++]=s;
+  while(head<tail){const i=queue[head++],x=i%W;widest=Math.max(widest,grow[i]);
+   for(const n of [x>0?i-1:-1,x<W-1?i+1:-1,i>=W?i-W:-1,i<W*(H-1)?i+W:-1])if(n>=0&&!seen[n]&&outside[n]&&shrink[n]>3*r){seen[n]=1;queue[tail++]=n;}}
+  if(widest<=thin)for(let q=0;q<tail;q++)blocked[queue[q]]=1;
+ }
+ const finalOutside=outsideOf(blocked);
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+  const k=(y*w+x)*4;
+  if(finalOutside[(y+P)*W+x+P]){data[k+3]=0;continue;}
+  const red=data[k],gr=data[k+1],b=data[k+2],neon=data[k+3]>=128&&red>=120&&red-gr>=45&&red-b>=45;
+  if(!neon)data.set([24,61,56,255],k);
+ }
+ ctx.putImageData(pixels,0,0);e.filled={source:e.image,canvas:c};return c;
+}
 function paintItem(editor_context,editor_item,editor_cutting=false){
  editor_context.save();
  editor_context.translate(editor_item.x+editor_item.w/2,editor_item.y+editor_item.h/2);
@@ -75,14 +139,20 @@ function paintItem(editor_context,editor_item,editor_cutting=false){
   editor_context.strokeStyle=editor_cutting?'white':'#8355b5';
   editor_context.lineWidth=editor_cutting?cutWidth():2;
   editor_context.strokeRect(0,0,editor_item.w,editor_item.h);
- }else if(editor_item.image)editor_context.drawImage(editor_item.image,0,0,editor_item.w,editor_item.h);
+ }else if(editor_item.image)editor_context.drawImage(editor_item.fill?filledImage(editor_item):editor_item.image,0,0,editor_item.w,editor_item.h);
  else{editor_context.fillStyle='#183d38';if(editor_item.kind==='ellipse'){editor_context.beginPath();editor_context.ellipse(editor_item.w/2,editor_item.h/2,editor_item.w/2,editor_item.h/2,0,0,Math.PI*2);editor_context.fill();}else editor_context.fillRect(0,0,editor_item.w,editor_item.h);}
  editor_context.restore();
 }
+function paintEditorItem(ctx,item,cutting){
+ if(!item.ignored||cutting){paintItem(ctx,item,cutting);return;}
+ ctx.save();ctx.globalAlpha=.25;paintItem(ctx,item,cutting);ctx.restore();
+ const b=itemBounds(item);ctx.save();ctx.strokeStyle='#7a8a82';ctx.lineWidth=1.5/view.scale;ctx.setLineDash([5/view.scale,4/view.scale]);ctx.strokeRect(b.x,b.y,b.w,b.h);ctx.restore();
+}
 function paint(editor_context,editor_scale=1,editor_cutting=false){
  editor_context.save();editor_context.scale(editor_scale,editor_scale);
- for(const editor_item of items)if(editor_item.kind!=='frame')paintItem(editor_context,editor_item,editor_cutting);
- for(const editor_item of items)if(editor_item.kind==='frame')paintItem(editor_context,editor_item,editor_cutting);
+ const shown=editor_cutting?items.filter(e=>!e.ignored):items;
+ for(const editor_item of shown)if(editor_item.kind!=='frame')paintEditorItem(editor_context,editor_item,editor_cutting);
+ for(const editor_item of shown)if(editor_item.kind==='frame')paintEditorItem(editor_context,editor_item,editor_cutting);
  editor_context.restore();
 }
 function itemHit(editor_item,editor_point){
@@ -100,6 +170,14 @@ function draw(){
  g.clearRect(0,0,1000,700);
  if(!drag&&!selection)view=fitView();
  g.save();worldTransform();if($('fixed-scale').checked)drawBoard();paint(g);
+ const outside=$('fixed-scale').checked?outsideItems():[];
+ // Elements outside the board: bright magenta box, the part past the edge filled.
+ for(const item of outside){
+  const s=view.scale,b=itemBounds(item),[bw,bh]=boardSize();
+  g.save();g.beginPath();g.rect(b.x,b.y,b.w,b.h);g.rect(0,0,bw,bh);g.clip('evenodd');
+  g.fillStyle='rgba(255,0,170,.45)';g.fillRect(b.x,b.y,b.w,b.h);g.restore();
+  g.strokeStyle='#ff00aa';g.lineWidth=3/s;g.strokeRect(b.x,b.y,b.w,b.h);
+ }
  const e=items[selected];if(e){
   const s=view.scale,b=itemBounds(e);g.strokeStyle='#e56740';g.lineWidth=2/s;g.setLineDash([8/s,5/s]);g.strokeRect(b.x,b.y,b.w,b.h);g.setLineDash([]);g.fillStyle='#e56740';g.fillRect(b.x+b.w-7/s,b.y+b.h-7/s,14/s,14/s);
  }
@@ -109,12 +187,13 @@ function draw(){
  selectedWidth.hidden=!e||!$('fixed-scale').checked;
  selectedWidth.textContent=selectedWidth.hidden?'':'Širina izabranog elementa: '+(itemBounds(e).w*fixedMmPerUnit).toLocaleString('sr-Latn',{maximumFractionDigits:2})+' mm';
  const warning=$('editor-board-warning');warning.hidden=!$('fixed-scale').checked||!outsideBoard();
- $('editor-list').replaceChildren();items.forEach((e,i)=>{const o=document.createElement('option');o.value=i;o.textContent=e.name;$('editor-list').append(o);});$('editor-list').value=selected;
+ if(!warning.hidden)warning.textContent='Van table (ružičasto): '+(outside.map(item=>item.name).join(', ')||'elementi')+'. Pomeri ih unutar granica table; stvarna razmera ostaje ista.';
+ $('editor-list').replaceChildren();items.forEach((e,i)=>{const o=document.createElement('option');o.value=i;o.textContent=e.name+(e.ignored?' (ignorisan)':'');$('editor-list').append(o);});$('editor-list').value=selected;
  for(const key of ['x','y','w','h']){$('editor-'+key).disabled=!e;if(e)$('editor-'+key).value=Math.round(e[key]);}
  $('editor-angle').disabled=!e;$('editor-angle').value=e?(e.angle||0):0;
  for(const editor_control of ['editor-rotate-left','editor-rotate-right'])$(editor_control).disabled=!e;
  for(const editor_control of ['editor-cut-horizontal','editor-cut-vertical'])$(editor_control).disabled=!e||e.kind==='frame';
- $('editor-delete').disabled=!e;$('editor-duplicate').disabled=!e;$('editor-split').disabled=!e||!e.image;
+ $('editor-delete').disabled=!e;$('editor-duplicate').disabled=!e;$('editor-ignore').disabled=!e;$('editor-ignore').textContent=e?.ignored?'Uključi u sečenje':'Ignoriši';$('editor-split').disabled=!e||!e.image;
 }
 function add(e){if(items.length>=30)throw new Error('Najviše 30 elemenata u editoru.');items.push(e);selected=items.length-1;$('editor-use').checked=true;draw();change();}
 function constrain(editor_item){
@@ -132,6 +211,10 @@ function constrain(editor_item){
 function shape(kind){try{const e=items[selected],w=e?Math.min(900,e.w+40):500,h=kind==='ellipse'?90:60;const next={kind,name:kind==='ellipse'?'Ovalno postolje':'Pravougaono postolje',x:e?e.x-20:250,y:e?e.y+e.h-20:450,w,h};constrain(next);add(next);}catch(e){$('editor-note').textContent=e.message;}}
 $('editor-rect').addEventListener('click',()=>shape('rect'));$('editor-ellipse').addEventListener('click',()=>shape('ellipse'));
 $('editor-list').addEventListener('change',()=>{const editor_selection=Number($('editor-list').value);cancelCut();selected=editor_selection;draw();});
+$('editor-ignore').addEventListener('click',()=>{
+ const e=items[selected];if(!e)return;cancelCut();e.ignored=!e.ignored;draw();change();
+ $('editor-note').textContent=e.ignored?e.name+' se ne seče: ostaje na mestu kao providan, a razmera ostalih elemenata se ne menja.':e.name+' se ponovo seče.';
+});
 $('editor-delete').addEventListener('click',()=>{if(selected<0)return;cancelCut();items.splice(selected,1);selected=items.length-1;draw();change();});
 $('editor-duplicate').addEventListener('click',()=>{try{const e=items[selected];if(!e)return;const copy={...e,x:e.x+30,y:e.y+30,name:e.name+' · kopija'};constrain(copy);add(copy);}catch(e){$('editor-note').textContent=e.message;}});
 const deleteButton=$('editor-delete');
@@ -169,6 +252,7 @@ function splitImage(image,max){
 }
 function splitSelected(){
  let e=items[selected];if(!e||!e.image)return;
+ if(e.fill)e={...e,image:filledImage(e),fill:false};
  if(e.angle){const editor_snapshot=itemSnapshot(e);e={...e,...editor_snapshot,angle:0};}
  const parts=splitImage(e.image,30-items.length+1);
  if(parts.length<2){$('editor-note').textContent='Izabrani oblik je već jedna povezana celina.';return;}
@@ -187,29 +271,34 @@ $('editor-angle').addEventListener('change',()=>rotateSelected(Number($('editor-
 $('editor-rotate-left').addEventListener('click',()=>rotateSelected((items[selected]?.angle||0)-90));
 $('editor-rotate-right').addEventListener('click',()=>rotateSelected((items[selected]?.angle||0)+90));
 // Selection is a temporary overlay. Only the selected artwork goes into the mask.
-const mergeButton=$('editor-merge');
+const mergeButton=$('editor-merge'),fillButton=$('editor-fill');
+const boxMode=()=>cut_mode==='merge'||cut_mode==='fill';
 canvas.style.touchAction='none';
 let selection=null;
 function endSelection(message){
  selection=null;
- mergeButton.checked=false;
+ mergeButton.checked=false;fillButton.checked=false;
  if(message)$('editor-note').textContent=message;
 }
-mergeButton.addEventListener('change',()=>{
- const active=mergeButton.checked;
+// "Spoji elemente" and "Oboj" both work by dragging a box around whole shapes.
+for(const [button,mode,note] of [
+ [mergeButton,'merge','Prevuci mišem ili prstom okvir oko najmanje dva cela oblika. Pusti za spajanje. Prazni okviri za rez ostaju odvojeni.'],
+ [fillButton,'fill','Prevuci okvir oko celih oblika koje želiš da obojiš. Obuhvaćeni elementi postaju jedna puna površina: unutrašnje linije, otvori i uski razmaci nestaju. Okvir oko već obojenog elementa vraća originalni crtež.']
+])button.addEventListener('change',()=>{
+ const active=button.checked;
  cancelCut();
  if(!active)return;
- cut_mode='merge';
- mergeButton.checked=true;
+ cut_mode=mode;
+ button.checked=true;
  canvas.style.cursor='crosshair';
- $('editor-note').textContent='Prevuci mišem ili prstom okvir oko najmanje dva cela oblika. Pusti za spajanje. Prazni okviri za rez ostaju odvojeni.';
+ $('editor-note').textContent=note;
  canvas.focus({preventScroll:true});
 });
 function selectedShapes(p){
  const x=Math.min(selection.x,p.x),y=Math.min(selection.y,p.y);
  const right=Math.max(selection.x,p.x),bottom=Math.max(selection.y,p.y);
  const shapes=items.filter(item=>{
-  if(item.kind==='frame')return false;
+  if(item.kind==='frame'||item.ignored)return false;
   const b=itemBounds(item);
   return b.x>=x-2&&b.y>=y-2&&b.x+b.w<=right+2&&b.y+b.h<=bottom+2;
  });
@@ -224,11 +313,20 @@ function previewSelection(p){
   const b=itemBounds(item);g.strokeRect(b.x,b.y,b.w,b.h);
  }
  g.setLineDash([9,5]);g.strokeRect(x,y,w,h);g.restore();
- $('editor-note').textContent='Izabrano elemenata: '+shapes.length+' · Pusti za spajanje, Esc za otkazivanje.';
+ $('editor-note').textContent='Izabrano elemenata: '+shapes.length+' · Pusti za '+(cut_mode==='fill'?'bojenje':'spajanje')+', Esc za otkazivanje.';
 }
 function mergeShapes(p){
  const {shapes}=selectedShapes(p);
  selection=null;
+ const filling=cut_mode==='fill';
+ if(filling&&shapes.length===1){
+  const e=shapes[0];
+  if(!e.image){cancelCut();$('editor-note').textContent='Postolje je već puna površina.';return;}
+  e.fill=!e.fill;selected=items.indexOf(e);cancelCut();change();
+  $('editor-note').textContent=e.fill?'Element je obojen: unutrašnje linije i otvori su popunjeni.':'Element je vraćen na originalni crtež.';
+  return;
+ }
+ if(filling&&!shapes.length){draw();$('editor-note').textContent='Obuhvati okvirom cele oblike. Prevuci ponovo ili otkaži bojenje.';return;}
  if(shapes.length<2){
   draw();$('editor-note').textContent='Obuhvati najmanje dva cela oblika. Prevuci ponovo ili otkaži spajanje.';return;
  }
@@ -241,10 +339,10 @@ function mergeShapes(p){
  const ctx=image.getContext('2d');ctx.scale(2,2);ctx.translate(-x,-y);
  for(const item of shapes)paintItem(ctx,item);
  const rest=items.filter(item=>!shapes.includes(item));
- items.splice(0,items.length,...rest,{image,x,y,w,h,angle:0,uploaded:shapes.some(item=>item.uploaded),name:'Spojeni elementi ('+shapes.length+')'});
+ items.splice(0,items.length,...rest,{image,x,y,w,h,angle:0,uploaded:shapes.some(item=>item.uploaded),name:(filling?'Obojeni elementi (':'Spojeni elementi (')+shapes.length+')',fill:filling});
  selected=items.length-1;$('editor-use').checked=true;
  cancelCut();change();
- $('editor-note').textContent='Spojeno elemenata: '+shapes.length+'. Pomeri ili rotiraj kao celinu. Razmaci ostaju prazni pri sečenju.';
+ $('editor-note').textContent=filling?'Obojeno elemenata: '+shapes.length+'. Sada su jedna puna površina; okvir oko nje vraća originalni crtež.':'Spojeno elemenata: '+shapes.length+'. Pomeri ili rotiraj kao celinu. Razmaci ostaju prazni pri sečenju.';
 }
 canvas.addEventListener('pointerup',event=>{
  if(selection?.id===event.pointerId)mergeShapes(point(event));
@@ -255,19 +353,19 @@ for(const type of ['pointercancel','lostpointercapture'])canvas.addEventListener
 
 function point(event){const r=canvas.getBoundingClientRect();return {x:((event.clientX-r.left)*1000/r.width-view.x)/view.scale,y:((event.clientY-r.top)*700/r.height-view.y)/view.scale};}
 canvas.addEventListener('pointerdown',event=>{const p=point(event);
- if(cut_mode==='merge'){
+ if(boxMode()){
   if(!selection&&event.button===0){selection={...p,id:event.pointerId};canvas.setPointerCapture(event.pointerId);previewSelection(p);}
   return;
  }
  if(cut_mode){try{cutSelected(p);}catch(editor_error){$('editor-note').textContent=editor_error.message;}return;}const current=items[selected];if(current&&Math.hypot(p.x-itemBounds(current).x-itemBounds(current).w,p.y-itemBounds(current).y-itemBounds(current).h)<22/view.scale){drag={mode:'resize',p,initial:{...current}};}else{selected=items.findLastIndex(editor_item=>itemHit(editor_item,p));drag=selected<0?null:{mode:'move',p,initial:{...items[selected]}};}if(drag){canvas.setPointerCapture(event.pointerId);document.dispatchEvent(new Event('cnc-editor-drag-start'));}draw();});
 canvas.addEventListener('pointermove',event=>{
- if(cut_mode==='merge'){
+ if(boxMode()){
   if(selection?.id===event.pointerId)previewSelection(point(event));
   return;
  }
- if(cut_mode){draw();const editor_point=point(event);g.save();worldTransform();g.strokeStyle='#c33';g.lineWidth=1/view.scale;g.setLineDash([6/view.scale,4/view.scale]);g.beginPath();if(cut_mode==='horizontal'){g.moveTo(-view.x/view.scale,editor_point.y);g.lineTo((1000-view.x)/view.scale,editor_point.y);}else{g.moveTo(editor_point.x,-view.y/view.scale);g.lineTo(editor_point.x,(700-view.y)/view.scale);}g.stroke();g.restore();return;}if(!drag)return;const p=point(event),e=items[selected],dx=p.x-drag.p.x,dy=p.y-drag.p.y;if(drag.mode==='move'){e.x=drag.initial.x+dx;e.y=drag.initial.y+dy;}else{e.w=drag.initial.w+dx;e.h=drag.initial.h+dy;}constrain(e);draw();document.dispatchEvent(new Event('cnc-editor-drag-preview'));});
+ if(cut_mode){draw();const editor_point=point(event);g.save();worldTransform();g.strokeStyle='#c33';g.lineWidth=1/view.scale;g.setLineDash([6/view.scale,4/view.scale]);g.beginPath();if(cut_mode==='horizontal'){g.moveTo(-view.x/view.scale,editor_point.y);g.lineTo((1000-view.x)/view.scale,editor_point.y);}else{g.moveTo(editor_point.x,-view.y/view.scale);g.lineTo(editor_point.x,(700-view.y)/view.scale);}g.stroke();g.restore();return;}if(!drag)return;const p=point(event),e=items[selected],dx=p.x-drag.p.x,dy=p.y-drag.p.y;if(drag.mode==='move'){e.x=drag.initial.x+dx;e.y=drag.initial.y+dy;}else if(event.shiftKey){const k=Math.max((drag.initial.w+dx)/drag.initial.w,(drag.initial.h+dy)/drag.initial.h,1/Math.min(drag.initial.w,drag.initial.h));e.w=drag.initial.w*k;e.h=drag.initial.h*k;}else{e.w=drag.initial.w+dx;e.h=drag.initial.h+dy;}constrain(e);draw();document.dispatchEvent(new Event('cnc-editor-drag-preview'));});
 function finish(){if(drag){drag=null;draw();change();}}canvas.addEventListener('pointerup',finish);canvas.addEventListener('pointercancel',finish);canvas.addEventListener('lostpointercapture',finish);
-canvas.addEventListener('keydown',event=>{if(event.key==='Escape'){cancelCut();return;}const e=items[selected];if(!e)return;const d=event.shiftKey?10:1;if(event.key==='ArrowLeft')e.x-=d;else if(event.key==='ArrowRight')e.x+=d;else if(event.key==='ArrowUp')e.y-=d;else if(event.key==='ArrowDown')e.y+=d;else return;event.preventDefault();constrain(e);draw();change();});
+canvas.addEventListener('keydown',event=>{if(event.key==='Escape'){cancelCut();return;}const e=items[selected];if(!e)return;const d=event.shiftKey?10:1;if(event.key==='ArrowLeft')e.x-=d;else if(event.key==='ArrowRight')e.x+=d;else if(event.key==='ArrowUp')e.y-=d;else if(event.key==='ArrowDown')e.y+=d;else return;event.preventDefault();constrain(e);draw();nudging=true;try{change();}finally{nudging=false;}});
 const fontString=value=>{const [weight,family]=value.split('|');return weight+' 720px '+family;};
 // Draw one letter cropped to its ink box.
 function letterImage(letter,font){const probe=document.createElement('canvas').getContext('2d');probe.font=font;const m=probe.measureText(letter),left=Math.floor(-m.actualBoundingBoxLeft),top=Math.floor(-m.actualBoundingBoxAscent),image=document.createElement('canvas');image.width=Math.max(1,Math.ceil(m.actualBoundingBoxRight)-left);image.height=Math.max(1,Math.ceil(m.actualBoundingBoxDescent)-top);const ctx=image.getContext('2d');ctx.font=font;ctx.fillStyle='#183d38';ctx.fillText(letter,-left,-top);return image;}
@@ -293,10 +391,23 @@ function cropImage(editor_image,editor_x,editor_y,editor_width,editor_height){
  return editor_canvas;
 }
 function cutWidth(){return Math.max(1,Math.ceil(2000/Number($('resolution').value||1280)));}
-function cancelCut(){if(cut_mode==='merge')endSelection('Spajanje je otkazano.');cut_mode=null;canvas.style.cursor='move';$('editor-cut-cancel').hidden=true;draw();}
+function restoreState(state){items.splice(0,items.length,...state.items.map(e=>({...e})));selected=Math.min(state.selected,items.length-1);cancelCut();draw();undoing=true;try{change();}finally{undoing=false;}syncUndo();}
+function undo(){if(history.length<2||drag)return;future.push(history.pop());restoreState(history[history.length-1]);$('editor-note').textContent=items.length?'Poslednja izmena je poništena.':'Poslednja izmena je poništena; editor je prazan.';}
+function redo(){if(!future.length||drag)return;const next=future.pop();history.push(next);restoreState(next);$('editor-note').textContent='Izmena je ponovljena.';}
+undoButton?.addEventListener('click',undo);redoButton?.addEventListener('click',redo);syncUndo();
+// Ctrl/Cmd+Z undoes; Ctrl/Cmd+Shift+Z or Ctrl+Y redoes.
+document.addEventListener('keydown',event=>{
+ if(!(event.ctrlKey||event.metaKey)||event.altKey||event.defaultPrevented||event.isComposing)return;
+ const key=event.key.toLowerCase(),isRedo=key==='y'&&!event.shiftKey||key==='z'&&event.shiftKey,isUndo=key==='z'&&!event.shiftKey;
+ if(!isRedo&&!isUndo)return;
+ const target=event.target;if(target.isContentEditable||target.closest?.('input, textarea, select, [role="textbox"]'))return;
+ if(!$('led-preview-panel')?.hidden&&target.closest?.('#led-preview-panel'))return;
+ event.preventDefault();if(isRedo)redo();else undo();
+});
+function cancelCut(){if(boxMode())endSelection(cut_mode==='fill'?'Bojenje je otkazano.':'Spajanje je otkazano.');cut_mode=null;canvas.style.cursor='move';$('editor-cut-cancel').hidden=true;draw();}
 function startCut(editor_axis){
  const editor_item=items[selected];if(!editor_item||editor_item.kind==='frame')return;
- if(cut_mode==='merge')cancelCut();
+ if(boxMode())cancelCut();
  cut_mode=editor_axis;canvas.style.cursor='crosshair';$('editor-cut-cancel').hidden=false;
  $('editor-note').textContent='Klikni na mesto '+(editor_axis==='horizontal'?'horizontalnog':'vertikalnog')+' reza na izabranom delu. Esc otkazuje rez. Rez uklanja usku traku prema rezoluciji obrade.';
  canvas.focus();
@@ -330,7 +441,7 @@ $('editor-frame').addEventListener('click',()=>{try{
  constrain(editor_frame);add(editor_frame);$('editor-connection').value='auto';change();
  $('editor-note').textContent='Ljubičasti kvadrat je linija reza, bez ispune. Postavi ga preko crteža i dupliraj za podelu na komade. Rez uklanja usku traku prema rezoluciji obrade.';
 }catch(editor_error){$('editor-note').textContent=editor_error.message;}});
-window.CNCEditor={hasUploadedImages:()=>items.some(item=>item.uploaded),extent,normalizeScale,fixedMmPerUnit,outsideBoard,redraw:draw,snapshotImage,cropImage,shapeImage(editor_recipe){
+window.CNCEditor={hasUploadedImages:()=>items.some(item=>item.uploaded),extent,normalizeScale,fixedMmPerUnit,outsideBoard,redraw:draw,commit:change,snapshotImage,cropImage,shapeImage(editor_recipe){
  if(!['rect','ellipse'].includes(editor_recipe.shape)||![editor_recipe.w,editor_recipe.h].every(editor_value=>Number.isFinite(editor_value)&&editor_value>0&&editor_value<=1000))throw new Error('Neispravan oblik.');
  const editor_canvas=document.createElement('canvas');editor_canvas.width=Math.ceil(editor_recipe.w);editor_canvas.height=Math.ceil(editor_recipe.h);paintItem(editor_canvas.getContext('2d'),{kind:editor_recipe.shape,x:0,y:0,w:editor_recipe.w,h:editor_recipe.h});return editor_canvas;
 },letterImage(letter,fontValue){return letterImage(letter,fontString(fontValue));},splitImage,
@@ -355,22 +466,22 @@ putImage(image,name,key){
  const e=items[index],h=e.w*image.height/image.width;
  items[index]={...e,image:snapshot,name:name||e.name,y:e.y+(e.h-h)/2,h};
  selected=index;cancelCut();draw();change();
-},render(){if(!items.length)throw new Error('Dodaj bar jedan element u editor.');const b=extent(),x=Math.min(0,Math.floor(b.x)),y=Math.min(0,Math.floor(b.y)),w=Math.max(1000,Math.ceil(b.x+b.w))-x,h=Math.max(700,Math.ceil(b.y+b.h))-y,scale=Math.min(2,2000/w,1400/h);const c=document.createElement('canvas');c.width=Math.ceil(w*scale);c.height=Math.ceil(h*scale);c.editorUnitsPerPixel=1/scale;const ctx=c.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,c.width,c.height);ctx.scale(scale,scale);ctx.translate(-x,-y);paint(ctx,1,true);return c;},
+},render(){if(!items.length)throw new Error('Dodaj bar jedan element u editor.');const b=extent();if(!b)throw new Error('Svi elementi su ignorisani. Uključi bar jedan u sečenje.');const x=Math.min(0,Math.floor(b.x)),y=Math.min(0,Math.floor(b.y)),w=Math.max(1000,Math.ceil(b.x+b.w))-x,h=Math.max(700,Math.ceil(b.y+b.h))-y,scale=Math.min(2,2000/w,1400/h);const c=document.createElement('canvas');c.width=Math.ceil(w*scale);c.height=Math.ceil(h*scale);c.editorUnitsPerPixel=1/scale;const ctx=c.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,c.width,c.height);ctx.scale(scale,scale);ctx.translate(-x,-y);paint(ctx,1,true);return c;},
 // Local projects include the actual pixels, even when no URL recipe exists.
 projectItems(){
- return items.map(({kind,name,x,y,w,h,angle=0,image,uploaded})=>({
-  kind:image?'image':kind,name,x,y,w,h,angle,uploaded:image?!!uploaded:undefined,png:image?.toDataURL('image/png')
+ return items.map(({kind,name,x,y,w,h,angle=0,image,uploaded,fill,ignored})=>({
+  kind:image?'image':kind,name,x,y,w,h,angle,uploaded:image?!!uploaded:undefined,fill:image&&fill?true:undefined,ignored:ignored?true:undefined,png:image?.toDataURL('image/png')
  }));
 },
 async prepareProject(list,decode){
  if(!Array.isArray(list)||list.length>30)throw new Error('Neispravan spisak elemenata.');
  const next=[];
- for(const {kind,name,x,y,w,h,angle,png,uploaded} of list){
+ for(const {kind,name,x,y,w,h,angle,png,uploaded,fill,ignored} of list){
   if(!['image','rect','ellipse','frame'].includes(kind)||typeof name!=='string'||
     ![x,y,w,h,angle].every(Number.isFinite)||w<=0||h<=0||w>editorLimit||h>editorLimit||
     Math.abs(x)>editorLimit||Math.abs(y)>editorLimit)throw new Error('Neispravan element projekta.');
-  const item={kind,name,x,y,w,h,angle};
-  if(kind==='image'){item.image=await decode(png);item.uploaded=uploaded!==false;}
+  const item={kind,name,x,y,w,h,angle,ignored:ignored===true};
+  if(kind==='image'){item.image=await decode(png);item.uploaded=uploaded!==false;item.fill=fill===true;}
   next.push(item);
  }
  // Apply only after the entire file has been validated and decoded.
@@ -379,16 +490,16 @@ async prepareProject(list,decode){
  };
 },
 // Layout for a shared link: [code|recipe, x, y, w, h]. Uploaded images have no recipe and are skipped.
-serialize(){let skipped=0;const list=[];for(const e of items){const box=[e.x,e.y,e.w,e.h].map(v=>Math.round(v));if(!e.image)list.push([e.kind==='ellipse'?'o':e.kind==='frame'?'f':'r',...box,e.angle||0]);else if(e.recipe)list.push([e.recipe,...box,e.angle||0]);else skipped++;}return {list,skipped};},
+serialize(){let skipped=0;const list=[];for(const e of items){const box=[e.x,e.y,e.w,e.h].map(v=>Math.round(v));const extra=e.ignored?[e.fill?1:0,1]:e.fill?[1]:[];if(!e.image)list.push([e.kind==='ellipse'?'o':e.kind==='frame'?'f':'r',...box,e.angle||0,...extra]);else if(e.recipe)list.push([e.recipe,...box,e.angle||0,...extra]);else skipped++;}return {list,skipped};},
 async restore(list,build){
  if(!Array.isArray(list))throw new Error('Raspored u linku nije ispravan.');
  const restored=[];let failed=0;
  for(const entry of list.slice(0,30)){
-  if(!Array.isArray(entry)||![5,6].includes(entry.length)||!entry.slice(1).every(Number.isFinite)){failed++;continue;}
-  const [what,x,y,w,h,angle=0]=entry;let e;
+  if(!Array.isArray(entry)||![5,6,7,8].includes(entry.length)||!entry.slice(1).every(Number.isFinite)){failed++;continue;}
+  const [what,x,y,w,h,angle=0,fill=0,ignored=0]=entry;let e;
   try{if(what==='r'||what==='o'||what==='f')e={kind:what==='o'?'ellipse':what==='f'?'frame':'rect',name:what==='o'?'Ovalno postolje':what==='f'?'Prazan kvadrat':'Pravougaono postolje',x,y,w,h};
-   else{const image=await build(what);e={image,name:partName(what),recipe:what,x,y,w,h};}}catch{failed++;continue;}
-  e.angle=angle;constrain(e);restored.push(e);
+   else{const image=await build(what);e={image,name:partName(what),recipe:what,x,y,w,h,fill:fill===1};}}catch{failed++;continue;}
+  e.angle=angle;e.ignored=ignored===1;constrain(e);restored.push(e);
  }
  items.splice(0,items.length,...restored);selected=-1;draw();change();return {failed};
 }};

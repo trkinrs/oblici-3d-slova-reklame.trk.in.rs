@@ -68,3 +68,18 @@
 .cnc-app .neon-edit-bar button{width:auto;font-size:12px;padding:6px 10px;margin:0}
 .neon-edit-bar [role=radiogroup]{display:flex;flex-wrap:wrap;gap:4px 12px}.neon-edit-bar label.check{margin:0;width:auto}
 #neon-image-note{display:block;margin:4px 0 10px;font-weight:600}
+.cnc-app .help-button{display:block;width:auto;font-size:12px;padding:5px 10px;margin:6px 0 4px}
+.treatment-dialog{width:min(1060px,94vw);box-sizing:border-box;border:0;border-radius:12px;padding:18px 22px;box-shadow:0 20px 60px rgba(0,0,0,.3)}
+.treatment-dialog::backdrop{background:rgba(10,20,18,.45)}
+.treatment-dialog h3{margin:0 0 6px}.treatment-dialog p{font-size:13px;margin:6px 0}
+.treatment-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px;margin:12px 0}
+.treatment-grid figure{margin:0}.treatment-grid canvas{width:100%;height:auto;border:1px solid #cfdcd3;border-radius:6px;display:block}
+.treatment-grid figcaption{font-size:12px;line-height:1.45;margin-top:6px}.treatment-grid figcaption b{display:block;margin-bottom:2px}
+.treatment-dialog form{text-align:right}.treatment-dialog form button{width:auto;padding:7px 16px}
+.help-text{display:none!important}
+.cnc-app .help-q{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;min-width:0;min-height:0;padding:0;margin:0 0 0 6px;border-radius:50%;font-size:11px;font-weight:700;line-height:1;vertical-align:middle;flex:none}
+.help-dialog{width:min(460px,92vw);box-sizing:border-box;border:0;border-radius:12px;padding:16px 20px;box-shadow:0 20px 60px rgba(0,0,0,.3);font-size:14px;line-height:1.55}
+.help-dialog::backdrop{background:rgba(10,20,18,.35)}
+.help-dialog p{margin:0 0 12px}.help-dialog form{text-align:right}.help-dialog form button{width:auto;padding:7px 16px}
+#editor-note:empty{display:none}
+.zoom-bar .editor-history{display:flex;gap:6px;margin-right:10px}
