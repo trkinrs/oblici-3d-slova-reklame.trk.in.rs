@@ -410,7 +410,7 @@ function setupCosts(){
  <header><h2>Procena cene</h2></header>
  <div class="cost-body-inner">
  <div class="cost-options">
- <label class="check"><input id="cost-finish" type="checkbox"> Šmirglanje i farbanje (+${money(prices.zavrsna_obrada)})</label>
+ <label class="check"><input id="cost-finish" type="checkbox"> Farbanje (šmirglanje ili 1 cm u boji stirodura) (+${money(prices.zavrsna_obrada)})</label>
  </div>
  <div class="led-inset-row">
   <label class="check"><input id="cost-led" type="checkbox"> Postavi LED traku na distancer – sužen oblik</label>
@@ -541,7 +541,7 @@ function setupCosts(){
   if(lit)row('Sečenje glavnog nosećeg stirodura',prices.stirodur);
   else if($('bed').value==='1250x600')row('Sečenje stirodura',prices.stirodur);
   else row('Sečenje stiropora',prices.secenje);
-  if(finish)row('Šmirglanje i farbanje',prices.zavrsna_obrada);
+  if(finish)row('Farbanje (šmirglanje ili 1 cm u boji stirodura)',prices.zavrsna_obrada);
   if(lit)row('Sečenje suženog oblika od stirodura',prices.distancer);
   const supply=(list,watts)=>{const required=Math.ceil(watts*(100+prices.rezerva_procenat)/100-1e-9),largest=list[list.length-1],count=Math.ceil(required/largest.w),rest=required-(count-1)*largest.w,last=list.filter(item=>item.w>=rest).reduce((a,b)=>b.din<a.din?b:a);return {required,count,largest,last,din:(count-1)*largest.din+last.din};};
   if(neon&&neonMetres>0){

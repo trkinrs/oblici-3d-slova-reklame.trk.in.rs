@@ -19,10 +19,10 @@ history.push(snapshot());
  function outsideItems(){const [w,h]=boardSize(),eps=0.001;return items.filter(e=>{if(e.ignored)return false;const b=itemBounds(e);return b.x< -eps||b.y< -eps||b.x+b.w>w+eps||b.y+b.h>h+eps;});}
  function outsideBoard(){const b=extent();if(!b)return false;const [w,h]=boardSize(),eps=0.001;return b.x< -eps||b.y< -eps||b.x+b.w>w+eps||b.y+b.h>h+eps;}
  function fitView(){
-  const b=extent(true);if(!b||b.x>=0&&b.y>=0&&b.x+b.w<=1000&&b.y+b.h<=700)return {scale:1,x:0,y:0};
-  const left=Math.min(0,b.x)-24,top=Math.min(0,b.y)-24,right=Math.max(1000,b.x+b.w)+24,bottom=Math.max(700,b.y+b.h)+24;
-  const scale=Math.min(1000/(right-left),700/(bottom-top));
-  return {scale,x:(1000-(right-left)*scale)/2-left*scale,y:(700-(bottom-top)*scale)/2-top*scale};
+  const b=extent(true);if(!b||b.x>=0&&b.y>=0&&b.x+b.w<=1000&&b.y+b.h<=500)return {scale:1,x:0,y:0};
+  const left=Math.min(0,b.x)-24,top=Math.min(0,b.y)-24,right=Math.max(1000,b.x+b.w)+24,bottom=Math.max(500,b.y+b.h)+24;
+  const scale=Math.min(1000/(right-left),500/(bottom-top));
+  return {scale,x:(1000-(right-left)*scale)/2-left*scale,y:(500-(bottom-top)*scale)/2-top*scale};
  }
  function worldTransform(){g.translate(view.x,view.y);g.scale(view.scale,view.scale);}
  function normalizeScale(width,inkWidth,amend=true){
@@ -167,7 +167,7 @@ function itemHit(editor_item,editor_point){
  return !img||img.getContext('2d').getImageData(Math.floor(editor_x*img.width/editor_item.w),Math.floor(editor_y*img.height/editor_item.h),1,1).data[3]>=128;
 }
 function draw(){
- g.clearRect(0,0,1000,700);
+ g.clearRect(0,0,1000,500);
  if(!drag&&!selection)view=fitView();
  g.save();worldTransform();if($('fixed-scale').checked)drawBoard();paint(g);
  const outside=$('fixed-scale').checked?outsideItems():[];
@@ -185,7 +185,7 @@ function draw(){
  if(!items.length){g.fillStyle='#64756b';g.font='22px sans-serif';g.textAlign='center';g.fillText('Dodaj trenutni oblik, pa postolje.',500,340);}
  const selectedWidth=$('editor-selected-width');
  selectedWidth.hidden=!e||!$('fixed-scale').checked;
- selectedWidth.textContent=selectedWidth.hidden?'':'Širina izabranog elementa: '+(itemBounds(e).w*fixedMmPerUnit).toLocaleString('sr-Latn',{maximumFractionDigits:2})+' mm';
+ if(selectedWidth.hidden)selectedWidth.textContent='';else{const mm=v=>(v*fixedMmPerUnit).toLocaleString('sr-Latn',{maximumFractionDigits:2})+' mm',box=itemBounds(e);selectedWidth.textContent='Širina izabranog elementa: '+mm(box.w)+' · Visina izabranog elementa: '+mm(box.h);}
  const warning=$('editor-board-warning');warning.hidden=!$('fixed-scale').checked||!outsideBoard();
  if(!warning.hidden)warning.textContent='Van table (ružičasto): '+(outside.map(item=>item.name).join(', ')||'elementi')+'. Pomeri ih unutar granica table; stvarna razmera ostaje ista.';
  $('editor-list').replaceChildren();items.forEach((e,i)=>{const o=document.createElement('option');o.value=i;o.textContent=e.name+(e.ignored?' (ignorisan)':'');$('editor-list').append(o);});$('editor-list').value=selected;
@@ -354,7 +354,7 @@ for(const type of ['pointercancel','lostpointercapture'])canvas.addEventListener
  if(selection?.id===event.pointerId)cancelCut();
 });
 
-function point(event){const r=canvas.getBoundingClientRect();return {x:((event.clientX-r.left)*1000/r.width-view.x)/view.scale,y:((event.clientY-r.top)*700/r.height-view.y)/view.scale};}
+function point(event){const r=canvas.getBoundingClientRect();return {x:((event.clientX-r.left)*1000/r.width-view.x)/view.scale,y:((event.clientY-r.top)*500/r.height-view.y)/view.scale};}
 canvas.addEventListener('pointerdown',event=>{const p=point(event);
  if(boxMode()){
   if(!selection&&event.button===0){selection={...p,id:event.pointerId};canvas.setPointerCapture(event.pointerId);previewSelection(p);}
@@ -366,7 +366,7 @@ canvas.addEventListener('pointermove',event=>{
   if(selection?.id===event.pointerId)previewSelection(point(event));
   return;
  }
- if(cut_mode){draw();const editor_point=point(event);g.save();worldTransform();g.strokeStyle='#c33';g.lineWidth=1/view.scale;g.setLineDash([6/view.scale,4/view.scale]);g.beginPath();if(cut_mode==='horizontal'){g.moveTo(-view.x/view.scale,editor_point.y);g.lineTo((1000-view.x)/view.scale,editor_point.y);}else{g.moveTo(editor_point.x,-view.y/view.scale);g.lineTo(editor_point.x,(700-view.y)/view.scale);}g.stroke();g.restore();return;}if(!drag)return;const p=point(event),e=items[selected],dx=p.x-drag.p.x,dy=p.y-drag.p.y;if(drag.mode==='move'){e.x=drag.initial.x+dx;e.y=drag.initial.y+dy;}else if(event.shiftKey){const k=Math.max((drag.initial.w+dx)/drag.initial.w,(drag.initial.h+dy)/drag.initial.h,1/Math.min(drag.initial.w,drag.initial.h));e.w=drag.initial.w*k;e.h=drag.initial.h*k;}else{e.w=drag.initial.w+dx;e.h=drag.initial.h+dy;}constrain(e);draw();document.dispatchEvent(new Event('cnc-editor-drag-preview'));});
+ if(cut_mode){draw();const editor_point=point(event);g.save();worldTransform();g.strokeStyle='#c33';g.lineWidth=1/view.scale;g.setLineDash([6/view.scale,4/view.scale]);g.beginPath();if(cut_mode==='horizontal'){g.moveTo(-view.x/view.scale,editor_point.y);g.lineTo((1000-view.x)/view.scale,editor_point.y);}else{g.moveTo(editor_point.x,-view.y/view.scale);g.lineTo(editor_point.x,(500-view.y)/view.scale);}g.stroke();g.restore();return;}if(!drag)return;const p=point(event),e=items[selected],dx=p.x-drag.p.x,dy=p.y-drag.p.y;if(drag.mode==='move'){e.x=drag.initial.x+dx;e.y=drag.initial.y+dy;}else if(event.shiftKey){const k=Math.max((drag.initial.w+dx)/drag.initial.w,(drag.initial.h+dy)/drag.initial.h,1/Math.min(drag.initial.w,drag.initial.h));e.w=drag.initial.w*k;e.h=drag.initial.h*k;}else{e.w=drag.initial.w+dx;e.h=drag.initial.h+dy;}constrain(e);draw();document.dispatchEvent(new Event('cnc-editor-drag-preview'));});
 function finish(){if(drag){drag=null;draw();change();}}canvas.addEventListener('pointerup',finish);canvas.addEventListener('pointercancel',finish);canvas.addEventListener('lostpointercapture',finish);
 canvas.addEventListener('keydown',event=>{if(event.key==='Escape'){cancelCut();return;}const e=items[selected];if(!e)return;const d=event.shiftKey?10:1;if(event.key==='ArrowLeft')e.x-=d;else if(event.key==='ArrowRight')e.x+=d;else if(event.key==='ArrowUp')e.y-=d;else if(event.key==='ArrowDown')e.y+=d;else return;event.preventDefault();constrain(e);draw();nudging=true;try{change();}finally{nudging=false;}});
 const fontString=value=>{const [weight,family]=value.split('|');return weight+' 720px '+family;};
