@@ -45,7 +45,7 @@
     
     <script id="cnc-prices" type="application/json">{"led_trake":[{"id":"ami-003035","radnja":"AMI","naziv":"LED TRAKA COB 320 LED 11W 24V 3000K/2300K IP 20 LS04-00100/LS04-00101 LAMBARIO","din_m":300,"v":24,"w_m":11,"boja":"zuta","vodootporna":false,"url":"https://lambario.com/LS04-00100","url_label":"Specifikacija (3000 K)"},{"id":"ami-ls04-00103","radnja":"AMI","naziv":"LED TRAKA COB 11W 24V 6500K IP20 LS04-00103 LAMBARIO","din_m":300,"v":24,"w_m":11,"boja":"bela","vodootporna":false,"url":"https://lambario.com/LS04-00103","url_label":"Specifikacija"},{"id":"ultralight-cob-rgb-576-ip65","radnja":"UltraLight Rasveta","naziv":"LED TRAKA COB RGB 576-24V 14W IP65","din_m":950,"v":24,"w_m":14,"boja":"rgb","vodootporna":true,"url":"https://ultralightrasveta.rs/proizvod/led-traka-cob-rgb-576-24v-14w-ip65/"},{"id":"ultralight-cob-nw-320-ip65","radnja":"UltraLight Rasveta","naziv":"COB 320 NW 4500K 24V 8W IP65","din_m":600,"v":24,"w_m":8,"boja":"bela","vodootporna":true,"url":"https://ultralightrasveta.rs/proizvod/cob-320-nw-4500k-24v-8w-ip65/"},{"id":"ultralight-cob-ww-480-ip65","radnja":"UltraLight Rasveta","naziv":"COB 480 WW 3300K 24V 11W IP65","din_m":650,"v":24,"w_m":11,"boja":"zuta","vodootporna":true,"url":"https://ultralightrasveta.rs/proizvod/cob-480-ww-3300k-24v-11w-ip65/"},{"id":"ultralight-cob-rgb-576-ip20","radnja":"UltraLight Rasveta","naziv":"LED TRAKA COB RGB576 24V 14W IP20","din_m":820,"v":24,"w_m":14,"boja":"rgb","vodootporna":false,"url":"https://ultralightrasveta.rs/proizvod/led-traka-cob-rgb576-24v-14w/"}],"rezerva_procenat":20,"napajanja":[{"w":24,"din":345},{"w":48,"din":835},{"w":60,"din":925},{"w":100,"din":1340},{"w":150,"din":1815},{"w":200,"din":2110}],"vodootporno_napajanje_faktor":2,"rgb_kontroler":3000,"secenje":1000,"stirodur":1500,"distancer":1000,"lepljenje":{"standardna":3000,"vodootporna":3000},"zavrsna_obrada":1000,"kablovi_po_metru":100,"alubond_m2":4000,"neon_po_metru":1000,"neon_lemljenje":3000,"neon_w_m":10,"napajanja_12v":[{"w":24,"din":350},{"w":48,"din":835},{"w":60,"din":720},{"w":72,"din":1015},{"w":100,"din":1050},{"w":150,"din":1400},{"w":200,"din":1750}]}</script>
     
-    <link rel="stylesheet" href="/assets/css/cnc.css?v=neon15" />
+    <link rel="stylesheet" href="/assets/css/cnc.css?v=neon17" />
 
 <main class="cnc-app">
 <p id="status" role="status" aria-live="polite">Unesi tekst, izaberi font i generiši putanju.</p>
@@ -100,11 +100,11 @@ Dimenzije u editoru su relativne jedinice crteža. „Širina oblika (mm)” u z
 <dialog id="treatment-dialog" class="treatment-dialog" aria-labelledby="treatment-title"><h3 id="treatment-title">Primeri obrade slike</h3><p id="treatment-note"></p><p>Ista slika: crni prsten, tanak crni obris kruga i svetložuti kvadrat. Zeleno je ono što se seče.</p><div class="treatment-grid"><figure><canvas data-treatment="source" width="240" height="120"></canvas><figcaption><b>Učitana slika</b></figcaption></figure><figure><canvas data-treatment="silhouette" width="240" height="120"></canvas><figcaption><b>Silueta · sačuvaj sve otvore</b>Samo tamni delovi. Rupa u prstenu ostaje, obris ostaje tanka linija, svetli kvadrat se ne seče.</figcaption></figure><figure><canvas data-treatment="fill" width="240" height="120"></canvas><figcaption><b>Popuni otvore</b>Tamni delovi, a sve zatvoreno se popuni: prsten i obris postaju puni krugovi. Svetli kvadrat se ne seče.</figcaption></figure><figure><canvas data-treatment="outer" width="240" height="120"></canvas><figcaption><b>Spoljašnja silueta · sve što nije belo</b>Prag se ne gleda: i svetle boje su oblik, a otvori se popune.</figcaption></figure></div><p><b>Automatski prepoznaj obris</b> bira sam: zatvoren linijski crtež popuni (kao „Popuni otvore”), a ostalo radi kao „Silueta”.</p><form method="dialog"><button>Zatvori</button></form></dialog>
 <script src="/assets/js/cnc-core.js?v=led4"></script>
 
-<script src="/assets/js/cnc-editor.js?v=ratio2"></script>
+<script src="/assets/js/cnc-editor.js?v=ratio3"></script>
 
 <script src="/assets/js/cnc-neon.js?v=19"></script>
 
-<script src="/assets/js/cnc.js?v=neon47"></script>
+<script src="/assets/js/cnc.js?v=neon49"></script>
 
 
     <aside id="oblik-chat" class="oblik-chat" data-prices="/ai-prices.json" data-endpoint="">

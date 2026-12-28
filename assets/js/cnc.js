@@ -464,6 +464,11 @@ function setupCosts(){
  <output id="cost-total" aria-live="polite" style="display:block;background:#183d38;color:white;padding:14px;border-radius:12px;margin:12px 0;font-size:22px;font-weight:700"></output>
  <small id="cost-note" hidden>Cene traka su prema ponudama prodavaca. Nabavka je uključena u cenu lemljenja i lepljenja. Kablovi se računaju posebno prema dužini LED trake. Dužina prati sve konture i kopije bez okvira i prelaza žice. Na snagu trake dodajemo ${prices.rezerva_procenat}% rezerve.</small></div>`;
  if($('cnc-side'))$('cnc-side').append(panel);else $('led-preview-panel').before(panel);
+ // NEON path settings change the drawing, not the price: they live in the LED preview.
+ const geometry=document.createElement('div');geometry.id='neon-geometry';geometry.className='neon-geometry';geometry.hidden=true;
+ geometry.innerHTML='<strong class="neon-geometry-title">Putanja LED NEON</strong>';
+ geometry.append($('neon-image-note'),$('neon-mode-row'),panel.querySelector('.neon-fields'),$('neon-center-settings'),$('neon-channel-note'));
+ $('led-preview-summary').after(geometry);
  const field=id=>$('cost-'+id);
  const colors=['bela','zuta','rgb'];
  const types=[['standard',false],['water',true]];
@@ -500,7 +505,7 @@ function setupCosts(){
   const detail=field('detail'),total=field('total');
   detail.replaceChildren();
   const {led,neon,neonMode,finish,powerSupply}=read();
-   field('neon-options').hidden=!neon;
+   field('neon-options').hidden=!neon;$('neon-geometry').hidden=!neon;
    // Colored lines from an image ignore the mode, inset, gap and end trim.
    const fromImage=!!result?.front?.neonMask||$('source-mode').value==='image'&&$('neon-from-color').checked;
    $('neon-image-note').hidden=!fromImage;
@@ -571,7 +576,7 @@ function setupCosts(){
   detail.append('Snaga trake '+fmt.format(power)+' W · sa rezervom '+required+' W'+(count>1?' · procena za odvojene segmente':''));
   total.textContent=totalLabel+money(sum);
  }
- panel.addEventListener('input',()=>{refresh();updateUrl();});
+ for(const box of [panel,geometry])box.addEventListener('input',()=>{refresh();updateUrl();});
  function read(){
   return {neonPower:field('neonPower').checked,finish:field('finish').checked,strip:selected()?.id||'',led:field('led').checked,neon:field('neon').checked,neonMode:field('neon-center').checked?'center':'contour',powerSupply:field('power').checked};
  }
@@ -996,7 +1001,7 @@ function setupProjects(){
   <button type="button" id="project-open">Učitaj projekat</button>
   <button type="button" id="project-save">Sačuvaj projekat</button>
   <input id="project-file" hidden type="file" accept=".json,application/json">
- </div><small id="project-info" role="status">Fajl .cnc.json čuva slike, raspored i podešavanja na tvom uređaju.</small>`;
+ </div><div class="editor-tools"><button type="button" id="project-clear" class="project-clear" title="Briše sve elemente iz editora; Poništi (Ctrl/Cmd+Z) ih vraća">Obriši sve</button></div><small id="project-info" role="status">Fajl .cnc.json čuva slike, raspored i podešavanja na tvom uređaju.</small>`;
  $('project-actions').append(panel);
  const info=$('project-info'),picker=$('project-file');
  function encodeSource(){
@@ -1025,6 +1030,7 @@ function setupProjects(){
   }catch(error){info.textContent='Čuvanje nije uspelo. '+error.message;}
  };
  $('project-open').onclick=()=>picker.click();
+ $('project-clear').onclick=()=>{info.textContent=CNCEditor.clear()?'Svi elementi su obrisani. „Poništi” (Ctrl/Cmd+Z) ih vraća.':'Editor je već prazan.';};
  $('share-link').textContent='🔗 Kopiraj link projekta';
  syncShareLink();
  const prefix='#cnc-project=';
@@ -1133,7 +1139,7 @@ setupProjects();
 function compactHelp(){
  const dialog=document.createElement('dialog');dialog.className='help-dialog';
  dialog.innerHTML='<p></p><form method="dialog"><button>Zatvori</button></form>';document.body.append(dialog);
- const skip=new Set(['project-info','cost-strip-info','neon-image-note']);
+ const skip=new Set(['project-info','cost-strip-info']);
  const anchors={'neon-channel-note':()=>$('neon-channel').parentElement,'text-font-note':()=>$('text-font').parentElement,'cost-neon-note':()=>$('cost-neon').parentElement};
  function place(button,target,small){
   if(!target){small.before(button);return;}
@@ -1146,7 +1152,7 @@ function compactHelp(){
   if(target.classList.contains('cnc-fields')&&target.querySelector('label')){place(button,target.querySelector('label'),small);return;}
   target.append(button);
  }
- const notes=[...document.querySelectorAll('aside.cnc-controls small, #cnc-costs small')].filter(small=>!skip.has(small.id)&&!small.closest('.cnc-upload'));
+ const notes=[...document.querySelectorAll('aside.cnc-controls small, #cnc-costs small, #neon-geometry small')].filter(small=>!skip.has(small.id)&&!small.closest('.cnc-upload'));
  for(const small of notes){
   const target=anchors[small.id]?.()||small.previousElementSibling||small.parentElement.previousElementSibling;
   const treatment=small.previousElementSibling?.id==='treatment-help';

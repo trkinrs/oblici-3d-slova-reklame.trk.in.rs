@@ -89,3 +89,5 @@
 @media(min-width:851px) and (max-width:1279px){.cnc-side{grid-column:2}}
 .cnc-side>.cnc-preview{margin-bottom:20px}
 .gcode-download{padding:0 22px 20px}.gcode-download details{margin-top:12px}
+.neon-geometry{padding:4px 22px 18px;border-top:1px solid #e3ebe4}.neon-geometry-title{display:flex;align-items:center;gap:6px;margin:12px 0 6px;color:#183d38}.neon-geometry .neon-fields{max-width:none}
+.cnc-app .project-clear{color:#a33223;border-color:#e3b9b0}

@@ -444,7 +444,7 @@ $('editor-frame').addEventListener('click',()=>{try{
  constrain(editor_frame);add(editor_frame);$('editor-connection').value='auto';change();
  $('editor-note').textContent='Ljubičasti kvadrat je linija reza, bez ispune. Postavi ga preko crteža i dupliraj za podelu na komade. Rez uklanja usku traku prema rezoluciji obrade.';
 }catch(editor_error){$('editor-note').textContent=editor_error.message;}});
-window.CNCEditor={hasUploadedImages:()=>items.some(item=>item.uploaded),extent,normalizeScale,fixedMmPerUnit,outsideBoard,redraw:draw,commit:change,snapshotImage,cropImage,// Paint parts [image|'r'|'o'|'f', x, y, w, h, angle, fill] like a merge does.
+window.CNCEditor={clear(){if(!items.length)return false;cancelCut();items.splice(0);selected=-1;draw();change();return true;},hasUploadedImages:()=>items.some(item=>item.uploaded),extent,normalizeScale,fixedMmPerUnit,outsideBoard,redraw:draw,commit:change,snapshotImage,cropImage,// Paint parts [image|'r'|'o'|'f', x, y, w, h, angle, fill] like a merge does.
 composeImage(parts,w,h){const image=document.createElement('canvas');image.width=Math.max(1,Math.round(2*w));image.height=Math.max(1,Math.round(2*h));const ctx=image.getContext('2d');ctx.scale(2,2);
  for(const [what,x,y,pw,ph,angle,fill] of parts)paintItem(ctx,typeof what==='string'?{kind:what==='o'?'ellipse':what==='f'?'frame':'rect',x,y,w:pw,h:ph,angle}:{image:what,x,y,w:pw,h:ph,angle,fill:fill===1});
  return image;},
