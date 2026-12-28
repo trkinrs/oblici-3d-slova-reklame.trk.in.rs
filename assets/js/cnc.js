@@ -322,7 +322,9 @@ const neonEdit=(()=>{
  sync();
  return {lines,show,overlay,save,check,load,manual,moved:f=>manual()&&data&&Math.abs(f.h/f.w-data.aspect)>.02*data.aspect};
 })();
+let neonMetres=0;
 function renderLighting(led,neon,mode,rearEstimate,fmt){
+ neonMetres=0;
  const panel=$('led-preview-panel'),view=$('led-preview'),g=view.getContext('2d'),desc=$('led-preview-summary');
  panel.hidden=!led&&!neon;
  $('led-preview-neon-legend').hidden=!neon;
@@ -369,7 +371,7 @@ function renderLighting(led,neon,mode,rearEstimate,fmt){
   // No geometry changes on mode switch; cache both path variants per result.
   const auto=()=>{if(f.neonMask)return frontNeon(f).geometry;if(f.neon?.mode!==mode)f.neon=neonGeometry(f.mask,f.w,f.h,f.scale,mode);return f.neon.geometry;};
   const geometry=neonEdit.lines(f,auto)||auto();
-  const per=geometry.length*f.scale/1000,total=per*copies;
+  const per=geometry.length*f.scale/1000,total=per*copies;neonMetres=total;
   g.beginPath();
   for(const path of geometry.paths){
    if(path.length<2)continue;
@@ -455,7 +457,7 @@ function setupCosts(){
   </div>
   <small id="neon-channel-note"></small>
   <output id="cost-neon-length" aria-live="polite"></output>
-  <small id="cost-neon-note">Prednja strana oblika. Metraža je procena bez rezerve i kablova; cena trake i montaže nije uračunata.</small>
+  <small id="cost-neon-note">Prednja strana oblika. Metraža je procena bez rezerve i kablova. LED NEON se računa ${money(prices.neon_po_metru)}/m po toj metraži.</small>
  </div>
  <div id="cost-detail" style="margin-top:14px"></div>
  <output id="cost-total" aria-live="polite" style="display:block;background:#183d38;color:white;padding:14px;border-radius:12px;margin:12px 0;font-size:22px;font-weight:700"></output>
@@ -512,7 +514,7 @@ function setupCosts(){
    $('neon-channel-note').textContent=led?'Kanal nije u ovom G-code-u: fajl je za distancer. Za prednji oblik sa kanalom isključi LED distancer i generiši zaseban fajl.':'G-code seče kanal kroz ceo komad, pa delovi oblika ostaju odvojeni; zalepi ih na podlogu. Kanal je centriran na putanju NEON-a.';
    const lighting=renderLighting(led,neon,neonMode,estimate,fmt);
    field('neon-length').textContent=lighting;
-   const totalLabel=neon?'Ukupno bez LED NEON ':'Ukupno ';
+   const totalLabel=neon&&!(neonMetres>0)?'Ukupno bez LED NEON ':'Ukupno ';
   const strip=selected();
   const water=strip?.vodootporna===true,color=strip?.boja;
   const info=field('strip-info');
@@ -536,6 +538,7 @@ function setupCosts(){
   if($('bed').value==='1250x600')row('Sečenje stirodura',prices.stirodur);
   else row('Sečenje stiropora',prices.secenje);
   if(finish)row('Šmirglanje i farbanje',prices.zavrsna_obrada);
+  if(neon&&neonMetres>0)row('LED NEON '+fmt.format(neonMetres)+' m × '+money(prices.neon_po_metru)+'/m',Math.round(neonMetres*prices.neon_po_metru));
   if(!led){total.textContent=totalLabel+money(sum);return;}
   if(!strip){total.textContent='Izaberi dostupnu LED traku od 24 V.';return;}
   row('Izrada suženog oblika od stiropora',prices.distancer);
@@ -930,6 +933,11 @@ async function buildRecipe(recipe){
   return CNCEditor.cropImage(editor_image,...editor_box);
  }
  if(recipe.k==='l'){await fontReady(String(recipe.f),String(recipe.c));return CNCEditor.letterImage(String(recipe.c).slice(0,8),String(recipe.f));}
+ if(recipe.k==='m'){
+  if(!Array.isArray(recipe.of)||recipe.of.length<1||recipe.of.length>30||![recipe.w,recipe.h].every(v=>Number.isFinite(v)&&v>0&&v<=5000))throw new Error('Neispravno spajanje.');
+  const parts=[];for(const part of recipe.of){if(!Array.isArray(part)||part.length!==7||!part.slice(1).every(Number.isFinite))throw new Error('Neispravno spajanje.');const [what,...rest]=part;parts.push([['r','o','f'].includes(what)?what:await buildRecipe(what),...rest]);}
+  return CNCEditor.composeImage(parts,recipe.w,recipe.h);
+ }
  if(recipe.k==='p'){const parts=CNCEditor.splitImage(await buildRecipe(recipe.of),30);if(parts.length!==recipe.n||!parts[recipe.i])throw new Error('Delovi se ne poklapaju.');return parts[recipe.i].image;}
  const previous=source;
  try{

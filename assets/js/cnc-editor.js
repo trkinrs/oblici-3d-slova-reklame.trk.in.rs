@@ -339,7 +339,10 @@ function mergeShapes(p){
  const ctx=image.getContext('2d');ctx.scale(2,2);ctx.translate(-x,-y);
  for(const item of shapes)paintItem(ctx,item);
  const rest=items.filter(item=>!shapes.includes(item));
- items.splice(0,items.length,...rest,{image,x,y,w,h,angle:0,uploaded:shapes.some(item=>item.uploaded),name:(filling?'Obojeni elementi (':'Spojeni elementi (')+shapes.length+')',fill:filling});
+ // A shared link rebuilds the merged element from the recipes of its parts.
+ const parts=shapes.map(s=>{const what=s.image?s.recipe:s.kind==='ellipse'?'o':s.kind==='frame'?'f':'r';return what?[what,...[s.x-x,s.y-y,s.w,s.h].map(v=>Math.round(v*100)/100),s.angle||0,s.fill?1:0]:null;});
+ const recipe=parts.every(Boolean)?{k:'m',w,h,of:parts}:null;
+ items.splice(0,items.length,...rest,{image,recipe,x,y,w,h,angle:0,uploaded:shapes.some(item=>item.uploaded),name:(filling?'Obojeni elementi (':'Spojeni elementi (')+shapes.length+')',fill:filling});
  selected=items.length-1;$('editor-use').checked=true;
  cancelCut();change();
  $('editor-note').textContent=filling?'Obojeno elemenata: '+shapes.length+'. Sada su jedna puna površina; okvir oko nje vraća originalni crtež.':'Spojeno elemenata: '+shapes.length+'. Pomeri ili rotiraj kao celinu. Razmaci ostaju prazni pri sečenju.';
@@ -369,7 +372,7 @@ canvas.addEventListener('keydown',event=>{if(event.key==='Escape'){cancelCut();r
 const fontString=value=>{const [weight,family]=value.split('|');return weight+' 720px '+family;};
 // Draw one letter cropped to its ink box.
 function letterImage(letter,font){const probe=document.createElement('canvas').getContext('2d');probe.font=font;const m=probe.measureText(letter),left=Math.floor(-m.actualBoundingBoxLeft),top=Math.floor(-m.actualBoundingBoxAscent),image=document.createElement('canvas');image.width=Math.max(1,Math.ceil(m.actualBoundingBoxRight)-left);image.height=Math.max(1,Math.ceil(m.actualBoundingBoxDescent)-top);const ctx=image.getContext('2d');ctx.font=font;ctx.fillStyle='#183d38';ctx.fillText(letter,-left,-top);return image;}
-function partName(recipe){if(recipe.k==='c'||recipe.k==='v')return partName(recipe.of)+' · deo';if(recipe.k==='s')return 'Oblik';return recipe.k==='t'?recipe.t:recipe.k==='g'?recipe.n:recipe.k==='l'?'Slovo '+recipe.c:recipe.k==='p'?partName(recipe.of)+' · deo '+(recipe.i+1):'Oblik';}
+function partName(recipe){if(recipe.k==='m')return 'Spojeni elementi ('+recipe.of.length+')';if(recipe.k==='c'||recipe.k==='v')return partName(recipe.of)+' · deo';if(recipe.k==='s')return 'Oblik';return recipe.k==='t'?recipe.t:recipe.k==='g'?recipe.n:recipe.k==='l'?'Slovo '+recipe.c:recipe.k==='p'?partName(recipe.of)+' · deo '+(recipe.i+1):'Oblik';}
 // Snapshot in editor coordinates: rotated parts can be cut along world axes.
 function snapshotImage(editor_image,editor_width,editor_height,editor_angle=0){
  const editor_item={image:editor_image,x:0,y:0,w:editor_width,h:editor_height,angle:editor_angle};
@@ -441,7 +444,11 @@ $('editor-frame').addEventListener('click',()=>{try{
  constrain(editor_frame);add(editor_frame);$('editor-connection').value='auto';change();
  $('editor-note').textContent='Ljubičasti kvadrat je linija reza, bez ispune. Postavi ga preko crteža i dupliraj za podelu na komade. Rez uklanja usku traku prema rezoluciji obrade.';
 }catch(editor_error){$('editor-note').textContent=editor_error.message;}});
-window.CNCEditor={hasUploadedImages:()=>items.some(item=>item.uploaded),extent,normalizeScale,fixedMmPerUnit,outsideBoard,redraw:draw,commit:change,snapshotImage,cropImage,shapeImage(editor_recipe){
+window.CNCEditor={hasUploadedImages:()=>items.some(item=>item.uploaded),extent,normalizeScale,fixedMmPerUnit,outsideBoard,redraw:draw,commit:change,snapshotImage,cropImage,// Paint parts [image|'r'|'o'|'f', x, y, w, h, angle, fill] like a merge does.
+composeImage(parts,w,h){const image=document.createElement('canvas');image.width=Math.max(1,Math.round(2*w));image.height=Math.max(1,Math.round(2*h));const ctx=image.getContext('2d');ctx.scale(2,2);
+ for(const [what,x,y,pw,ph,angle,fill] of parts)paintItem(ctx,typeof what==='string'?{kind:what==='o'?'ellipse':what==='f'?'frame':'rect',x,y,w:pw,h:ph,angle}:{image:what,x,y,w:pw,h:ph,angle,fill:fill===1});
+ return image;},
+shapeImage(editor_recipe){
  if(!['rect','ellipse'].includes(editor_recipe.shape)||![editor_recipe.w,editor_recipe.h].every(editor_value=>Number.isFinite(editor_value)&&editor_value>0&&editor_value<=1000))throw new Error('Neispravan oblik.');
  const editor_canvas=document.createElement('canvas');editor_canvas.width=Math.ceil(editor_recipe.w);editor_canvas.height=Math.ceil(editor_recipe.h);paintItem(editor_canvas.getContext('2d'),{kind:editor_recipe.shape,x:0,y:0,w:editor_recipe.w,h:editor_recipe.h});return editor_canvas;
 },letterImage(letter,fontValue){return letterImage(letter,fontString(fontValue));},splitImage,
