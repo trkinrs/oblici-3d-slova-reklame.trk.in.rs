@@ -458,12 +458,12 @@ function setupCosts(){
   <small id="neon-channel-note"></small>
   <output id="cost-neon-length" aria-live="polite"></output>
   <label class="check"><input id="cost-neonPower" type="checkbox" checked> Uključi napajanje (12 V)</label>
-  <small id="cost-neon-note">Prednja strana oblika. Metraža je procena bez rezerve. LED NEON se računa ${money(prices.neon_po_metru)}/m po toj metraži. Za LED i NEON seče se stirodur.</small>
+  <small id="cost-neon-note">Prednja strana oblika. Metraža je procena bez rezerve. LED NEON se računa ${money(prices.neon_po_metru)}/m i kablovi ${money(prices.kablovi_po_metru)}/m po toj metraži, uz lemljenje ${money(prices.neon_lemljenje)}. Za LED i NEON seče se stirodur.</small>
  </div>
  <div id="cost-detail" style="margin-top:14px"></div>
  <output id="cost-total" aria-live="polite" style="display:block;background:#183d38;color:white;padding:14px;border-radius:12px;margin:12px 0;font-size:22px;font-weight:700"></output>
- <small id="cost-note" hidden>Cene traka su prema ponudama prodavaca. Nabavka je uključena u cenu lemljenja i lepljenja. Dužina prati sve konture i kopije bez okvira i prelaza žice. Na snagu trake dodajemo ${prices.rezerva_procenat}% rezerve.</small></div>`;
- $('led-preview-panel').before(panel);
+ <small id="cost-note" hidden>Cene traka su prema ponudama prodavaca. Nabavka je uključena u cenu lemljenja i lepljenja. Kablovi se računaju posebno prema dužini LED trake. Dužina prati sve konture i kopije bez okvira i prelaza žice. Na snagu trake dodajemo ${prices.rezerva_procenat}% rezerve.</small></div>`;
+ if($('cnc-side'))$('cnc-side').append(panel);else $('led-preview-panel').before(panel);
  const field=id=>$('cost-'+id);
  const colors=['bela','zuta','rgb'];
  const types=[['standard',false],['water',true]];
@@ -543,9 +543,11 @@ function setupCosts(){
   else row('Sečenje stiropora',prices.secenje);
   if(finish)row('Šmirglanje i farbanje',prices.zavrsna_obrada);
   if(lit)row('Sečenje suženog oblika od stirodura',prices.distancer);
-  const supply=(list,watts)=>{const required=Math.ceil(watts*(100+prices.rezerva_procenat)/100-1e-9),largest=list[list.length-1],count=Math.ceil(required/largest.w),last=list.find(item=>item.w>=required-(count-1)*largest.w);return {required,count,largest,last,din:(count-1)*largest.din+last.din};};
+  const supply=(list,watts)=>{const required=Math.ceil(watts*(100+prices.rezerva_procenat)/100-1e-9),largest=list[list.length-1],count=Math.ceil(required/largest.w),rest=required-(count-1)*largest.w,last=list.filter(item=>item.w>=rest).reduce((a,b)=>b.din<a.din?b:a);return {required,count,largest,last,din:(count-1)*largest.din+last.din};};
   if(neon&&neonMetres>0){
    row('LED NEON '+fmt.format(neonMetres)+' m × '+money(prices.neon_po_metru)+'/m',Math.round(neonMetres*prices.neon_po_metru));
+   row('Lemljenje LED NEON-a',prices.neon_lemljenje);
+   row('Kablovi za LED NEON · '+fmt.format(neonMetres)+' m × '+money(prices.kablovi_po_metru)+'/m',Math.round(neonMetres*prices.kablovi_po_metru*100)/100);
    if(read().neonPower){const p=supply(prices.napajanja_12v,neonMetres*prices.neon_w_m);row('Napajanje za LED NEON 12 V · '+(p.count>1?(p.count-1)+' × '+p.largest.w+' W + ':'')+p.last.w+' W',p.din);detail.append('Snaga LED NEON-a '+fmt.format(neonMetres*prices.neon_w_m)+' W ('+prices.neon_w_m+' W/m) · sa rezervom '+p.required+' W. ');}
   }
   if(!led){total.textContent=totalLabel+money(sum);return;}
@@ -560,6 +562,7 @@ function setupCosts(){
   const largest=supplies[supplies.length-1];
   const count=Math.ceil(required/largest.w);
   const last=supplies.find(item=>item.w>=required-(count-1)*largest.w);
+  row('Kablovi za LED traku · '+fmt.format(estimate)+' m × '+money(prices.kablovi_po_metru)+'/m',Math.round(estimate*prices.kablovi_po_metru*100)/100);
   row('LED traka · '+strip.radnja+' · '+fmt.format(estimate)+' m × '+money(rate)+'/m · '+watts+' W/m',Math.round(estimate*rate*100)/100);
   const units=count>1?(count-1)+' × '+largest.w+' W + ':'';
   if(powerSupply)row((water?'Vodootporno napajanje (procena)':'Napajanje')+' 24 V · '+units+last.w+' W',

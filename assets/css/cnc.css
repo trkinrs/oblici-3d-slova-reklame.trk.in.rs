@@ -84,3 +84,7 @@
 #editor-note:empty{display:none}
 .zoom-bar .editor-history{display:flex;gap:6px;margin-right:10px}
 .cnc-editor header{flex-wrap:wrap;gap:4px 18px}.editor-size{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end}.editor-size label{margin:10px 0;width:auto}.editor-size input[type=number]{width:110px}.editor-size select{width:auto}.help-dialog p{white-space:pre-line}
+/* Price estimate in its own right column on wide screens. */
+@media(min-width:1280px){.cnc-app{max-width:1760px}.cnc-grid{grid-template-columns:300px minmax(0,1fr) 340px}.cnc-side{position:sticky;top:16px;max-height:calc(100vh - 32px);overflow:auto}}
+@media(min-width:851px) and (max-width:1279px){.cnc-side{grid-column:2}}
+.cnc-side>.cnc-preview{margin-bottom:20px}
