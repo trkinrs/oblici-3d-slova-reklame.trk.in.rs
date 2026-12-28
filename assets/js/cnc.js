@@ -807,7 +807,7 @@ $('generate').addEventListener('click',()=>{
   if(fixedWidth!==null)options.width=fixedWidth;
   front.scale=options.width/originalWidth;
   if($('cost-led').checked)options.width*=w/originalWidth;
-  result=FoamCNC.plan(mask,w,h,options);result.front=front;costs.refresh();$('code').textContent=result.code;$('code-line-count').textContent='('+result.code.trimEnd().split(/\r?\n/).length.toLocaleString('sr-Latn')+' linija)';$('progress').disabled=false;$('progress').value=1000;$('confirm').disabled=false;loadGcode();
+  result=FoamCNC.plan(mask,w,h,options);result.front=front;costs.refresh();$('code').textContent=result.code;$('code-line-count').textContent='('+result.code.trimEnd().split(/\r?\n/).length.toLocaleString('sr-Latn')+' linija)';$('progress').disabled=false;$('progress').value=1000;$('confirm').checked=true;$('download').disabled=false;loadGcode();
   const stats=[[result.count,'zatvorenih kontura'],[result.entries,'ulaznih proreza'],[result.totalX.toFixed(1)+' × '+result.totalY.toFixed(1),result.copies?'mm · ploča':'mm sa marginama'],[result.minutes.toFixed(1),'min · bez ubrzanja'],[(result.length/1000).toFixed(2),'m ukupne putanje']];
   // Only finished edges, excluding entry cuts, packaging and travel.
   let ledMm=0;
@@ -998,8 +998,6 @@ function setupProjects(){
   <input id="project-file" hidden type="file" accept=".json,application/json">
  </div><small id="project-info" role="status">Fajl .cnc.json čuva slike, raspored i podešavanja na tvom uređaju.</small>`;
  $('project-actions').append(panel);
- const hint=document.querySelector('.cnc-editor .editor-properties + p');
- if(hint)hint.textContent=hint.textContent.replace('Crtež se čuva samo dok je stranica otvorena.','Za nastavak rada koristi „Sačuvaj projekat“.');
  const info=$('project-info'),picker=$('project-file');
  function encodeSource(){
   if(!source||$('source-mode').value==='text')return null;

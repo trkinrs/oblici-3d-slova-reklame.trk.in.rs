@@ -88,3 +88,4 @@
 @media(min-width:1280px){.cnc-app{max-width:1760px}.cnc-grid{grid-template-columns:300px minmax(0,1fr) 340px}.cnc-side{position:sticky;top:16px;max-height:calc(100vh - 32px);overflow:auto}}
 @media(min-width:851px) and (max-width:1279px){.cnc-side{grid-column:2}}
 .cnc-side>.cnc-preview{margin-bottom:20px}
+.gcode-download{padding:0 22px 20px}.gcode-download details{margin-top:12px}
