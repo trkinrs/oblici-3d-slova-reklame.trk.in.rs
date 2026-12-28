@@ -7,15 +7,15 @@ function snapshot(){return {items:items.map(e=>({...e})),selected};}
 function sameItems(a,b){return a.length===b.length&&a.every((e,i)=>{const f=b[i],k=Object.keys(e);return k.length===Object.keys(f).length&&k.every(key=>e[key]===f[key]);});}
 function syncUndo(){if(undoButton)undoButton.disabled=history.length<2;if(redoButton)redoButton.disabled=!future.length;}
 function remember(){const last=history[history.length-1];if(last&&sameItems(last.items,items)){last.selected=selected;return;}if(nudging&&last?.nudge&&Date.now()-last.time<1000&&history.length>1)history.pop();future.length=0;history.push({...snapshot(),nudge:nudging,time:Date.now()});if(history.length>60)history.shift();syncUndo();}
-const change=()=>{if(!undoing)remember();document.dispatchEvent(new Event('cnc-editor-change'));};
+const change=()=>{$('editor-use').checked=items.length>0;if(!undoing)remember();document.dispatchEvent(new Event('cnc-editor-change'));};
 history.push(snapshot());
  // World geometry stays fixed at 1.25 mm/unit; the viewport can zoom independently.
  const fixedMmPerUnit=1.25,editorLimit=6000;
  let view={scale:1,x:0,y:0};
  // Ignored elements stay on screen (and keep the scale) but are not cut.
  function extent(all=false){const list=all?items:items.filter(e=>!e.ignored);if(!list.length)return null;const b=list.map(itemBounds),x=Math.min(...b.map(v=>v.x)),y=Math.min(...b.map(v=>v.y));return {x,y,w:Math.max(...b.map(v=>v.x+v.w))-x,h:Math.max(...b.map(v=>v.y+v.h))-y};}
- function drawBoard(){const [bw,bh]=$('bed').value.split('x').map(Number),w=bw/fixedMmPerUnit,h=bh/fixedMmPerUnit;g.save();g.fillStyle='#edf5ed';g.fillRect(0,0,w,h);g.strokeStyle='#467d6b';g.lineWidth=2;g.strokeRect(0,0,w,h);g.fillStyle='#356454';g.font='16px sans-serif';g.textAlign='left';g.fillText(bw+' × '+bh+' mm',10,22);g.restore();}
- function boardSize(){return $('bed').value.split('x').map(n=>Number(n)/fixedMmPerUnit);}
+ function drawBoard(){if($('bed').value==='none')return;const [bw,bh]=$('bed').value.split('x').map(Number),w=bw/fixedMmPerUnit,h=bh/fixedMmPerUnit;g.save();g.fillStyle='#edf5ed';g.fillRect(0,0,w,h);g.strokeStyle='#467d6b';g.lineWidth=2;g.strokeRect(0,0,w,h);g.fillStyle='#356454';g.font='16px sans-serif';g.textAlign='left';g.fillText(bw+' × '+bh+' mm',10,22);g.restore();}
+ function boardSize(){if($('bed').value==='none')return [Infinity,Infinity];return $('bed').value.split('x').map(n=>Number(n)/fixedMmPerUnit);}
  function outsideItems(){const [w,h]=boardSize(),eps=0.001;return items.filter(e=>{if(e.ignored)return false;const b=itemBounds(e);return b.x< -eps||b.y< -eps||b.x+b.w>w+eps||b.y+b.h>h+eps;});}
  function outsideBoard(){const b=extent();if(!b)return false;const [w,h]=boardSize(),eps=0.001;return b.x< -eps||b.y< -eps||b.x+b.w>w+eps||b.y+b.h>h+eps;}
  function fitView(){

@@ -83,3 +83,4 @@
 .help-dialog p{margin:0 0 12px}.help-dialog form{text-align:right}.help-dialog form button{width:auto;padding:7px 16px}
 #editor-note:empty{display:none}
 .zoom-bar .editor-history{display:flex;gap:6px;margin-right:10px}
+.cnc-editor header{flex-wrap:wrap;gap:4px 18px}.editor-size{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end}.editor-size label{margin:10px 0;width:auto}.editor-size input[type=number]{width:110px}.editor-size select{width:auto}.help-dialog p{white-space:pre-line}

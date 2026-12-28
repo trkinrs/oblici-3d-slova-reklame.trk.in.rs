@@ -594,7 +594,7 @@ function invalidate(){clearTimeout(autoTimer);if(!gcodeFile)clearGcode();result=
 function draw(){
  ctx.clearRect(0,0,canvas.width,canvas.height);
  if(!result){ctx.fillStyle='#82978c';ctx.font='22px sans-serif';ctx.textAlign='center';ctx.fillText(source?'Slika je učitana. Generiši putanju.':'Tvoja sledeća ideja počinje ovde.',550,380);return;}
- const [bedX,bedY]=$('bed').value.split('x').map(Number),showBoard=$('fixed-scale').checked&&!result.copies,viewX=showBoard?bedX:result.totalX,viewY=showBoard?bedY:result.totalY;
+ const [bedX,bedY]=$('bed').value.split('x').map(Number),showBoard=$('fixed-scale').checked&&$('bed').value!=='none'&&!result.copies,viewX=showBoard?bedX:result.totalX,viewY=showBoard?bedY:result.totalY;
   const fit=Math.min(980/viewX,640/viewY),ox=(1100-viewX*fit)/2,oy=(760-viewY*fit)/2;
   if(showBoard){ctx.fillStyle='#edf5ed';ctx.fillRect(ox,oy,viewX*fit,viewY*fit);ctx.strokeStyle='#467d6b';ctx.lineWidth=2;ctx.strokeRect(ox,oy,viewX*fit,viewY*fit);ctx.fillStyle='#356454';ctx.font='13px sans-serif';ctx.textAlign='left';ctx.fillText(bedX+' × '+bedY+' mm',ox+8,oy+viewY*fit-8);}
  const point=p=>({x:ox+p.x*fit,y:oy+(result.direction==='down'?-p.y:result.totalY-p.y)*fit});
@@ -699,10 +699,12 @@ function neonPixels(editing,data,w,h){
   for(let i=0;i<out.length;i++){const k=i*4,r=data[k],g=data[k+1],b=data[k+2];if(r>=120&&r-g>=45&&r-b>=45){out[i]=1;found=true;}}
   return found?out:null;
  }
- if($('source-mode').value!=='image'||!source||!$('neon-from-color').checked)return null;
+ // Gallery shapes carry their own neon color; uploads follow the checkbox.
+ const neonColor=source?.neonColor||($('source-mode').value==='image'&&$('neon-from-color').checked?$('neon-color').value:null);
+ if(!source||!neonColor)return null;
  const c=document.createElement('canvas');c.width=w;c.height=h;
  const g=c.getContext('2d',{willReadFrequently:true});g.fillStyle='white';g.fillRect(0,0,w,h);g.drawImage(source,0,0,w,h);
- const pixels=g.getImageData(0,0,w,h).data,hex=$('neon-color').value,target=[1,3,5].map(n=>parseInt(hex.slice(n,n+2),16)),limit=Number($('neon-tolerance').value);
+ const pixels=g.getImageData(0,0,w,h).data,hex=neonColor,target=[1,3,5].map(n=>parseInt(hex.slice(n,n+2),16)),limit=Number($('neon-tolerance').value);
  for(let i=0;i<out.length;i++){const k=i*4;if(Math.hypot(pixels[k]-target[0],pixels[k+1]-target[1],pixels[k+2]-target[2])<=limit){out[i]=1;found=true;}}
  return found?out:null;
 }
@@ -787,7 +789,7 @@ $('generate').addEventListener('click',()=>{
  try{
   if($('cost-neon').checked)for(const id of ['neon-inset','neon-channel','neon-gap'])if(!$(id).checkValidity())throw new Error('Proveri opseg polja: '+$(id).parentElement.firstChild.textContent);
   const options={};for(const id of ['width','margin','feed','heat']){if(!$(id).checkValidity())throw new Error('Proveri opseg polja: '+$(id).parentElement.firstChild.textContent);options[id]=Number($(id).value);}
-  [options.bedX,options.bedY]=$('bed').value.split('x').map(Number);
+  [options.bedX,options.bedY]=$('bed').value==='none'?[100000,100000]:$('bed').value.split('x').map(Number);
   options.endPosition='top-right';options.positioning='relative';options.direction='down';options.segmentLength=Number($('segment-length').value);options.sheet=$('sheet').value==='board'?$('bed').value:'none';options.copies=Number($('copies').value);options.copyGap=Number($('copy-gap').value);options.packagingFrame=$('packaging-frame').checked;options.frameShape=$('frame-shape').value;options.route=$('route').value;options.smoothing=Number($('smoothing').value);const {mask,w,h,originalWidth,originalHeight,fixedWidth,front}=makeMask();
   if(fixedWidth!==null)options.width=fixedWidth;
   front.scale=options.width/originalWidth;
@@ -882,6 +884,8 @@ $('source-mode').addEventListener('change',()=>{
  for(const radio of modes)radio.checked=radio.value===$('source-mode').value;
 });
 function syncMaterial(){
+ const free=$('bed').value==='none',board=$('sheet').querySelector('option[value="board"]');
+ board.disabled=free;if(free&&$('sheet').value==='board'){$('sheet').value='none';$('sheet').dispatchEvent(new Event('input'));}
  costs.refresh();
 }
 $('bed').addEventListener('input',syncMaterial);
@@ -930,7 +934,7 @@ async function buildRecipe(recipe){
  const previous=source;
  try{
   if(recipe.k==='t'){await fontReady(String(recipe.f),String(recipe.t));source=renderText(recipe);source.edgeSmoothing=0;}
-  else if(recipe.k==='g'){const url=new URL(String(recipe.s),location.href);if(url.origin!==location.origin)throw new Error('Oblik nije sa ovog sajta.');const img=new Image();img.src=url.href;await img.decode();img.edgeSmoothing=galleryEdge(url.pathname);source=img;}
+  else if(recipe.k==='g'){const url=new URL(String(recipe.s),location.href);if(url.origin!==location.origin)throw new Error('Oblik nije sa ovog sajta.');const img=new Image();img.src=url.href;await img.decode();img.edgeSmoothing=galleryEdge(url.pathname);img.neonColor=galleryButton(url.pathname)?.dataset.neon||null;source=img;}
   else throw new Error('Nepoznat element.');
   makeMask(false);return raster;
  }finally{source=previous;}
@@ -1185,7 +1189,8 @@ const exampleButtons=[...document.querySelectorAll('.cnc-example[data-image]')];
 function clearExample(){for(const button of exampleButtons)button.setAttribute('aria-pressed','false');}
 // Queue every click so loading a second shape never cancels the first addition.
 let galleryQueue=Promise.resolve();
-function galleryEdge(path){const button=[...exampleButtons].find(b=>new URL(b.dataset.image,location.href).pathname===path);return Number(button?.dataset.smooth||0);}
+function galleryButton(path){return [...exampleButtons].find(b=>new URL(b.dataset.image,location.href).pathname===path);}
+function galleryEdge(path){return Number(galleryButton(path)?.dataset.smooth||0);}
 for(const button of exampleButtons)button.addEventListener('click',()=>{
  galleryQueue=galleryQueue.then(async()=>{
   status('Učitavanje oblika…');
@@ -1194,7 +1199,7 @@ for(const button of exampleButtons)button.addEventListener('click',()=>{
   $('source-mode').value='gallery';$('source-mode').dispatchEvent(new Event('change'));
   $('filename').textContent=button.dataset.title;
   $('threshold').value='128';$('threshold-value').value='128';
-  img.edgeSmoothing=Number(button.dataset.smooth||0);source=img;makeMask(false);CNCEditor.addImage(raster,button.dataset.title,{k:'g',s:new URL(img.src).pathname,n:button.dataset.title});
+  img.edgeSmoothing=Number(button.dataset.smooth||0);img.neonColor=button.dataset.neon||null;if(img.neonColor&&!$('cost-neon').checked){$('cost-neon').checked=true;$('cost-neon').dispatchEvent(new Event('input',{bubbles:true}));}source=img;makeMask(false);CNCEditor.addImage(raster,button.dataset.title,{k:'g',s:new URL(img.src).pathname,n:button.dataset.title});
   clearExample();button.setAttribute('aria-pressed','true');
   $('editor-note').textContent=button.dataset.title+' je dodat. Prevuci element na željeno mesto; donji desni ugao menja veličinu. Svaki klik u galeriji dodaje novi element.';
   status('Oblik je dodat u editor. Rasporedi elemente po želji.');
