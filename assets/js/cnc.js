@@ -457,11 +457,12 @@ function setupCosts(){
   </div>
   <small id="neon-channel-note"></small>
   <output id="cost-neon-length" aria-live="polite"></output>
-  <small id="cost-neon-note">Prednja strana oblika. Metraža je procena bez rezerve i kablova. LED NEON se računa ${money(prices.neon_po_metru)}/m po toj metraži.</small>
+  <label class="check"><input id="cost-neonPower" type="checkbox" checked> Uključi napajanje (12 V)</label>
+  <small id="cost-neon-note">Prednja strana oblika. Metraža je procena bez rezerve. LED NEON se računa ${money(prices.neon_po_metru)}/m po toj metraži. Za LED i NEON seče se stirodur.</small>
  </div>
  <div id="cost-detail" style="margin-top:14px"></div>
  <output id="cost-total" aria-live="polite" style="display:block;background:#183d38;color:white;padding:14px;border-radius:12px;margin:12px 0;font-size:22px;font-weight:700"></output>
- <small id="cost-note" hidden>Cene traka su prema ponudama prodavaca. Nabavka je uključena u cenu lemljenja i lepljenja. Kablovi se računaju posebno prema dužini LED trake. Dužina prati sve konture i kopije bez okvira i prelaza žice. Na snagu trake dodajemo ${prices.rezerva_procenat}% rezerve.</small></div>`;
+ <small id="cost-note" hidden>Cene traka su prema ponudama prodavaca. Nabavka je uključena u cenu lemljenja i lepljenja. Dužina prati sve konture i kopije bez okvira i prelaza žice. Na snagu trake dodajemo ${prices.rezerva_procenat}% rezerve.</small></div>`;
  $('led-preview-panel').before(panel);
  const field=id=>$('cost-'+id);
  const colors=['bela','zuta','rgb'];
@@ -535,17 +536,23 @@ function setupCosts(){
    amount.textContent=(sum?'+ ':'')+money(cost);
    line.append(name,amount);detail.append(line);sum+=cost;
   }
-  if($('bed').value==='1250x600')row('Sečenje stirodura',prices.stirodur);
+  // Lit signs are always cut from XPS: the main carrier plus the narrowed shape.
+  const lit=led||neon;
+  if(lit)row('Sečenje glavnog nosećeg stirodura',prices.stirodur);
+  else if($('bed').value==='1250x600')row('Sečenje stirodura',prices.stirodur);
   else row('Sečenje stiropora',prices.secenje);
   if(finish)row('Šmirglanje i farbanje',prices.zavrsna_obrada);
-  if(neon&&neonMetres>0)row('LED NEON '+fmt.format(neonMetres)+' m × '+money(prices.neon_po_metru)+'/m',Math.round(neonMetres*prices.neon_po_metru));
+  if(lit)row('Sečenje suženog oblika od stirodura',prices.distancer);
+  const supply=(list,watts)=>{const required=Math.ceil(watts*(100+prices.rezerva_procenat)/100-1e-9),largest=list[list.length-1],count=Math.ceil(required/largest.w),last=list.find(item=>item.w>=required-(count-1)*largest.w);return {required,count,largest,last,din:(count-1)*largest.din+last.din};};
+  if(neon&&neonMetres>0){
+   row('LED NEON '+fmt.format(neonMetres)+' m × '+money(prices.neon_po_metru)+'/m',Math.round(neonMetres*prices.neon_po_metru));
+   if(read().neonPower){const p=supply(prices.napajanja_12v,neonMetres*prices.neon_w_m);row('Napajanje za LED NEON 12 V · '+(p.count>1?(p.count-1)+' × '+p.largest.w+' W + ':'')+p.last.w+' W',p.din);detail.append('Snaga LED NEON-a '+fmt.format(neonMetres*prices.neon_w_m)+' W ('+prices.neon_w_m+' W/m) · sa rezervom '+p.required+' W. ');}
+  }
   if(!led){total.textContent=totalLabel+money(sum);return;}
   if(!strip){total.textContent='Izaberi dostupnu LED traku od 24 V.';return;}
-  row('Izrada suženog oblika od stiropora',prices.distancer);
   row('Nabavka, lemljenje i lepljenje dioda',prices.lepljenje[water?'vodootporna':'standardna']);
   if(!estimate){total.textContent='Fiksno '+money(sum)+' · Generiši putanju za ukupnu cenu.';return;}
   const rate=strip.din_m;
-  const cableRate=prices.kablovi_po_metru;
   const watts=strip.w_m;
   const power=estimate*watts;
   const required=Math.ceil(power*(100+prices.rezerva_procenat)/100-1e-9);
@@ -554,7 +561,6 @@ function setupCosts(){
   const count=Math.ceil(required/largest.w);
   const last=supplies.find(item=>item.w>=required-(count-1)*largest.w);
   row('LED traka · '+strip.radnja+' · '+fmt.format(estimate)+' m × '+money(rate)+'/m · '+watts+' W/m',Math.round(estimate*rate*100)/100);
-  row('Kablovi · '+fmt.format(estimate)+' m × '+money(cableRate)+'/m',Math.round(estimate*cableRate*100)/100);
   const units=count>1?(count-1)+' × '+largest.w+' W + ':'';
   if(powerSupply)row((water?'Vodootporno napajanje (procena)':'Napajanje')+' 24 V · '+units+last.w+' W',
    ((count-1)*largest.din+last.din)*(water?prices.vodootporno_napajanje_faktor:1));
@@ -564,11 +570,12 @@ function setupCosts(){
  }
  panel.addEventListener('input',()=>{refresh();updateUrl();});
  function read(){
-  return {finish:field('finish').checked,strip:selected()?.id||'',led:field('led').checked,neon:field('neon').checked,neonMode:field('neon-center').checked?'center':'contour',powerSupply:field('power').checked};
+  return {neonPower:field('neonPower').checked,finish:field('finish').checked,strip:selected()?.id||'',led:field('led').checked,neon:field('neon').checked,neonMode:field('neon-center').checked?'center':'contour',powerSupply:field('power').checked};
  }
  function restore(data){
   for(const key of ['led','neon','finish'])field(key).checked=data?.[key]===true;
   field('power').checked=data?.powerSupply!==false;
+  field('neonPower').checked=data?.neonPower!==false;
   field('neon-center').checked=data?.neonMode==='center';
   field('neon-contour').checked=!field('neon-center').checked;
   const strip=strips.find(item=>item.id===data?.strip)||strips.find(item=>item.boja===data?.color&&(item.vodootporna===true)===(data?.water===true))||strips[0];
@@ -892,6 +899,8 @@ function syncMaterial(){
  costs.refresh();
 }
 $('bed').addEventListener('input',syncMaterial);
+// LED and NEON signs are cut from XPS only: switch the work area from EPS to XPS.
+for(const id of ['cost-led','cost-neon'])$(id).addEventListener('input',()=>{if($(id).checked&&$('bed').value==='1000x500'){$('bed').value='1250x600';$('bed').dispatchEvent(new Event('input',{bubbles:true}));status('LED i NEON se seku samo iz stirodura: radni hod je prebačen na Stirodur 1250 × 600 mm.');}});
 function upgradeBoard(settings,xps){
  if(!settings.bed)settings.bed=xps||['1200x600','1250x600'].includes(settings.sheet)?'1250x600':'1000x500';
  if(['1000x500','1200x600','1250x600'].includes(settings.sheet))settings.sheet='board';
@@ -901,7 +910,7 @@ const isDefault=el=>el.type==='checkbox'?el.checked===el.defaultChecked:el.tagNa
 let restoring=false;
 function shareUrl(){const params=new URLSearchParams();for(const id of shareIds){const el=$(id);if(!isDefault(el))params.set(id,el.type==='checkbox'?(el.checked?'1':'0'):el.value);}
  for(const [key,value] of Object.entries(costs.read())){
-  if(key==='powerSupply'){if(!value)params.set('cost-powerSupply','0');continue;}
+  if(key==='powerSupply'||key==='neonPower'){if(!value)params.set('cost-'+key,'0');continue;}
   if(key==='neonMode'){if(value==='center')params.set('cost-neonMode',value);continue;}
   if(value&&(key!=='strip'||costs.read().led))params.set('cost-'+key,value===true?'1':value);
  }
@@ -951,7 +960,7 @@ async function restoreFromUrl(){const params=new URLSearchParams(location.search
  restoring=true;
  try{
   if(params.get('spacer')==='1')params.set('cost-led','1');
-  costs.restore(Object.fromEntries(Object.keys(costs.read()).map(key=>[key,key==='strip'||key==='neonMode'?params.get('cost-'+key):key==='powerSupply'?params.get('cost-powerSupply')!=='0':params.get('cost-'+key)==='1'])));
+  costs.restore(Object.fromEntries(Object.keys(costs.read()).map(key=>[key,key==='strip'||key==='neonMode'?params.get('cost-'+key):key==='powerSupply'||key==='neonPower'?params.get('cost-'+key)!=='0':params.get('cost-'+key)==='1'])));
   if(params.has('show-image'))$('show-image').checked=params.get('show-image')==='1';
   const board={bed:params.get('bed'),sheet:params.get('sheet')};
   upgradeBoard(board,params.get('cost-xps')==='1');
