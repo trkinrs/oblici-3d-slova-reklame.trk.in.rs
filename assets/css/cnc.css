@@ -91,3 +91,4 @@
 .gcode-download{padding:0 22px 20px}.gcode-download details{margin-top:12px}
 .neon-geometry{padding:4px 22px 18px;border-top:1px solid #e3ebe4}.neon-geometry-title{display:flex;align-items:center;gap:6px;margin:12px 0 6px;color:#183d38}.neon-geometry .neon-fields{max-width:none}
 .cnc-app .project-clear{color:#a33223;border-color:#e3b9b0}
+@keyframes cost-row-in{0%{background:#ffe08a;transform:translateX(10px);opacity:.2}25%{opacity:1;transform:none}100%{background:transparent}}.cost-row-new{animation:cost-row-in 1.6s ease-out both;border-radius:6px}@media(prefers-reduced-motion:reduce){@keyframes cost-row-in{0%{background:#ffe08a}100%{background:transparent}}}

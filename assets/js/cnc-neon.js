@@ -49,9 +49,66 @@ function erode(mask,w,h,radius){
  for(let y=0;y<h;y++)for(let x=0;x<w;x++)out[y*w+x]=+(f[(y+1)*W+x+1]>limit);
  return out;
 }
-// options.inset: distance from every edge in pixels.
+// Round the corners of a path so the LED NEON never bends tighter than
+// radius. Closed contours run clockwise (mask on the right): outer corners
+// round inward, and at inner corners the arc moves toward the edge, so there
+// the radius is cut to keep room pixels of material. Open lines keep their
+// ends. With inside (mask w wide) an arc must stay on inside pixels or its
+// radius shrinks. Short legs shrink the radius too.
+function fillet(path,radius,room=0,inside=null,w=0){
+ if(!(radius>0)||path.length<3)return path;
+ const a=path[0],b=path[path.length-1],closed=path.length>3&&a[0]===b[0]&&a[1]===b[1];
+ const pts=closed?path.slice(0,-1):path,n=pts.length,out=[];
+ const ok=(x,y)=>{if(!inside)return true;const X=Math.floor(x),Y=Math.floor(y);return X>=0&&Y>=0&&X<w&&Y*w+X<inside.length&&!!inside[Y*w+X];};
+ for(let i=0;i<n;i++){
+  const c=pts[i];
+  if(!closed&&(i===0||i===n-1)){out.push(c);continue;}
+  const p=pts[(i-1+n)%n],q=pts[(i+1)%n];
+  const ax=p[0]-c[0],ay=p[1]-c[1],bx=q[0]-c[0],by=q[1]-c[1],la=Math.hypot(ax,ay),lb=Math.hypot(bx,by);
+  if(!la||!lb){out.push(c);continue;}
+  const ux=ax/la,uy=ay/la,vx=bx/lb,vy=by/lb,half=Math.acos(Math.max(-1,Math.min(1,ux*vx+uy*vy)))/2;
+  if(half>Math.PI/2-0.01||half<1e-3){out.push(c);continue;}
+  let r=radius;
+  // Closed contour turning left (y down): an inner corner.
+  if(closed&&ux*vy-uy*vx>0)r=Math.min(r,Math.max(0,room)/(1-Math.sin(half)));
+  r=Math.min(r,Math.min(la,lb)/2*Math.tan(half));
+  let arc=null;
+  for(let tries=0;tries<8&&r/Math.tan(half)>=0.5;tries++,r*=0.7){
+   const t=r/Math.tan(half),sx=ux+vx,sy=uy+vy,sl=Math.hypot(sx,sy),dc=r/Math.sin(half),cx=c[0]+sx/sl*dc,cy=c[1]+sy/sl*dc;
+   const a0=Math.atan2(c[1]+uy*t-cy,c[0]+ux*t-cx);let da=Math.atan2(c[1]+vy*t-cy,c[0]+vx*t-cx)-a0;
+   while(da>Math.PI)da-=2*Math.PI;while(da<-Math.PI)da+=2*Math.PI;
+   const steps=Math.max(2,Math.ceil(Math.abs(da)/(Math.PI/24))),points=[];
+   for(let k=0;k<=steps;k++){const g=a0+da*k/steps;points.push([cx+r*Math.cos(g),cy+r*Math.sin(g)]);}
+   if(points.every(([x,y])=>ok(x,y))){arc=points;break;}
+  }
+  if(arc)out.push(...arc);else out.push(c);
+ }
+ if(closed)out.push(out[0].slice());
+ return out;
+}
+// Round every path of a lighting geometry (see fillet) and update its length.
+function round(geometry,radius,inside=null,w=0){
+ if(!(radius>0))return geometry;
+ const paths=geometry.paths.map(path=>fillet(path,radius,0,inside,w));
+ return {...geometry,paths,length:length(paths)};
+}
+// Morphological closing with a disc: fills inner corners tighter than radius.
+// Works on a padded copy so the raster border does not act as an edge.
+function close(mask,w,h,radius){
+ const P=Math.ceil(radius)+2,W=w+2*P,H=h+2*P,pad=new Uint8Array(W*H);
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++)if(!mask[y*w+x])pad[(y+P)*W+x+P]=1;
+ for(let y=0;y<H;y++)for(let x=0;x<W;x++)if(x<P||y<P||x>=w+P||y>=h+P)pad[y*W+x]=1;
+ const grown=erode(pad,W,H,radius).map(v=>1-v),shut=erode(grown,W,H,radius),out=new Uint8Array(w*h);
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++)out[y*w+x]=shut[(y+P)*W+x+P];
+ return out;
+}
+// options.inset: distance from every edge in pixels. options.radius: least
+// bend radius in pixels; options.keep: least distance from the edge (pixels)
+// that inner corners may come to when they are widened to that radius.
 function contour(mask,w,h,options={}){
- mask=erode(mask,w,h,options.inset||0);
+ const shape=mask,radius=options.radius||0;
+ mask=erode(shape,w,h,options.inset||0);
+ if(radius>(options.inset||0)){const inside=erode(shape,w,h,Math.min(options.keep||0,options.inset||0)),shut=close(mask,w,h,radius);mask=shut.map((v,i)=>v&inside[i]);}
  const stride=w+1,edge=new Uint8Array(stride*(h+1)),step=[1,stride,-1,-stride];
  const add=(x,y,d)=>{edge[y*stride+x]|=1<<d;};
  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
@@ -72,7 +129,7 @@ function contour(mask,w,h,options={}){
    if(next===undefined)throw new Error('LED NEON: otvorena kontura.');
    d=next;
   }while(true);
-  paths.push(simplify(path));
+  paths.push(options.radius>0?fillet(simplify(path,1.5),radius,0):simplify(path));
  }
  return {paths,points:0,length:length(paths)};
 }
@@ -390,5 +447,5 @@ function center(mask,w,h,options={}){
  for(const k of pieces.keys())if(!used.has(k))chain(k,'a');
  return {paths,dots,points:dots.length,length:length(paths)};
 }
-const api={contour,center,erode,simplify};if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.CNCNeon=api;
+const api={contour,center,erode,simplify,round};if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.CNCNeon=api;
 })(typeof globalThis!=='undefined'?globalThis:this);
