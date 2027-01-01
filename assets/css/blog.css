@@ -1,0 +1,88 @@
+.journal {
+  width: min(1100px, 88%);
+  margin: clamp(36px, 6vw, 84px) auto;
+  font-size: clamp(16px, 1.5vw, 18px);
+  line-height: 1.6;
+}
+.journal h1 {
+  max-width: 23ch;
+  font-size: clamp(35px, 5.5vw, 72px);
+  text-wrap: balance;
+}
+.journal .eyebrow a:hover { text-decoration: underline; }
+.journal-head > p:last-child, .journal-entry p {
+  color: #5e5b54;
+  max-width: 68ch;
+}
+.journal-entry > a, .guide-group {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr;
+  gap: clamp(28px, 5vw, 72px);
+  padding: clamp(28px, 4vw, 54px) 0;
+  border-top: 1px solid var(--line);
+  align-items: center;
+}
+.journal-entry img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4/3;
+  object-fit: cover;
+  border-radius: 16px;
+}
+.journal-entry time { font-size: 15px; }
+.journal-entry h2 {
+  font-size: clamp(28px, 3.3vw, 46px);
+  margin: 14px 0 22px;
+  line-height: 1.12;
+}
+.journal-entry a:hover .text-link { border-color: currentColor; }
+.guide-note {
+  padding: 20px clamp(18px, 3vw, 36px);
+  border-left: 4px solid var(--orange);
+  background: var(--cream);
+  margin: 32px 0;
+}
+.guide-group ol { padding: 0 0 0 2.1em; margin: 0; }
+.guide-group li::marker {
+  color: #b63f20;
+  font: 700 1.2em Rubik, sans-serif;
+}
+.guide-group li + li { margin-top: 28px; }
+.guide-group h2 {
+  font-size: clamp(21px, 2vw, 26px);
+  line-height: 1.18;
+  margin-bottom: 10px;
+}
+.guide-group p { margin-bottom: 0; }
+.guide-photos {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.guide-photos figure { margin: 0; }
+.guide-photos img {
+  width: 100%;
+  height: auto;
+  display: block;
+  border-radius: 12px;
+  cursor: zoom-in;
+}
+.guide-photos figcaption {
+  font-size: 14px;
+  color: #5e5b54;
+  margin-top: 8px;
+  line-height: 1.35;
+}
+.journal-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 16px;
+  padding-top: 24px;
+  border-top: 1px solid var(--line);
+}
+@media (max-width: 780px) {
+  .journal-entry > a, .guide-group { grid-template-columns: 1fr; gap: 22px; }
+  .guide-photos { width: min(100%, 460px); justify-self: center; }
+  .guide-group ol { padding-left: 1.8em; }
+}
