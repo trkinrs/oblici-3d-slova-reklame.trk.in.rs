@@ -86,3 +86,14 @@
   .guide-photos { width: min(100%, 460px); justify-self: center; }
   .guide-group ol { padding-left: 1.8em; }
 }
+.guide-video-link { text-decoration: underline; text-underline-offset: 3px; }
+.guide-video h2 { margin: 12px 0 18px; }
+.guide-video p + p { margin-top: 14px; }
+.guide-video video {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  height: auto;
+  border-radius: 12px;
+  background: var(--ink);
+}

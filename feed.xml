@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?><feed xmlns="http://www.w3.org/2005/Atom" xml:lang="sr-Latn"><generator uri="https://jekyllrb.com/" version="4.4.1">Jekyll</generator><link href="https://oblici-3d-slova-reklame.trk.in.rs/feed.xml" rel="self" type="application/atom+xml" /><link href="https://oblici-3d-slova-reklame.trk.in.rs/" rel="alternate" type="text/html" hreflang="sr-Latn" /><updated>2027-01-01T00:10:16+00:00</updated><id>https://oblici-3d-slova-reklame.trk.in.rs/feed.xml</id><title type="html">Oblik</title><subtitle>3D slova i dekoracije od stiropora, izrađene po meri.</subtitle><entry><title type="html">Kako zalemiti vodootpornu Neon Flex LED traku</title><link href="https://oblici-3d-slova-reklame.trk.in.rs/blog/lemljenje-vodootporne-neon-flex-led-trake/" rel="alternate" type="text/html" title="Kako zalemiti vodootpornu Neon Flex LED traku" /><published>2027-01-01T00:00:00+00:00</published><updated>2027-01-01T00:00:00+00:00</updated><id>https://oblici-3d-slova-reklame.trk.in.rs/blog/lemljenje-vodootporne-neon-flex-led-trake</id><content type="html" xml:base="https://oblici-3d-slova-reklame.trk.in.rs/blog/lemljenje-vodootporne-neon-flex-led-trake/"><![CDATA[<p class="guide-note"><strong>Pre početka</strong> &nbsp; Radimo sa jednobojnom niskonaponskom trakom sa dva kontakta. Isključite napajanje pre sečenja i lemljenja. Pripremite dve kapice i silikon koji proizvođač preporučuje za tu traku. Navucite kapicu na žice <strong>pre lemljenja</strong>. Ako zaboravite, moraćete da odlemite žice da biste ih provukli kroz kapicu.</p>
+<?xml version="1.0" encoding="utf-8"?><feed xmlns="http://www.w3.org/2005/Atom" xml:lang="sr-Latn"><generator uri="https://jekyllrb.com/" version="4.4.1">Jekyll</generator><link href="https://oblici-3d-slova-reklame.trk.in.rs/feed.xml" rel="self" type="application/atom+xml" /><link href="https://oblici-3d-slova-reklame.trk.in.rs/" rel="alternate" type="text/html" hreflang="sr-Latn" /><updated>2027-01-01T07:04:01+00:00</updated><id>https://oblici-3d-slova-reklame.trk.in.rs/feed.xml</id><title type="html">Oblik</title><subtitle>3D slova i dekoracije od stiropora, izrađene po meri.</subtitle><entry><title type="html">Kako zalemiti vodootpornu Neon Flex LED traku</title><link href="https://oblici-3d-slova-reklame.trk.in.rs/blog/lemljenje-vodootporne-neon-flex-led-trake/" rel="alternate" type="text/html" title="Kako zalemiti vodootpornu Neon Flex LED traku" /><published>2027-01-01T00:00:00+00:00</published><updated>2027-01-01T00:00:00+00:00</updated><id>https://oblici-3d-slova-reklame.trk.in.rs/blog/lemljenje-vodootporne-neon-flex-led-trake</id><content type="html" xml:base="https://oblici-3d-slova-reklame.trk.in.rs/blog/lemljenje-vodootporne-neon-flex-led-trake/"><![CDATA[<p class="guide-note"><strong>Pre početka</strong> &nbsp; Radimo sa jednobojnom niskonaponskom trakom sa dva kontakta. Isključite napajanje pre sečenja i lemljenja. Pripremite dve kapice i silikon koji proizvođač preporučuje za tu traku. Navucite kapicu na žice <strong>pre lemljenja</strong>. Ako zaboravite, moraćete da odlemite žice da biste ih provukli kroz kapicu.</p>
 
 <div class="guide-group">
   <ol start="1">
@@ -66,7 +66,7 @@
     </li>
     <li id="korak-7">
       <h2>Zalemite crvenu žicu</h2>
-      <p>Na isti način zalemite crvenu žicu na <strong>plus (+)</strong>. Proverite da kontakte ne spajaju ni kapljice lema ni tanke niti bakra.</p>
+      <p>Na isti način zalemite crvenu žicu na <strong>plus (+)</strong>, kao što se vidi na <a class="guide-video-link" href="#video-lemljenje">snimku ispod</a>. Proverite da kontakte ne spajaju ni kapljice lema ni tanke niti bakra.</p>
     </li>
   </ol>
   <div class="guide-photos">
@@ -84,6 +84,21 @@
     </figure>
   </div>
 </div>
+
+<section class="guide-group guide-video" id="video-lemljenje" aria-labelledby="naslov-videa">
+  <div>
+    <p class="eyebrow"><span></span>Video · 26 sekundi</p>
+    <h2 id="naslov-videa">Kako se žica spaja sa trakom</h2>
+    <p id="opis-videa">Na snimku je crna žica već zalemljena. Prislonite kalajisani kraj crvene žice na kalajisanu lemnu površinu tako da se dodiruju. Vrhom lemilice zagrejte oba dela istovremeno.</p>
+    <p>Čim se lem sa žice i kontakta istopi i slije u jedan spoj, sklonite lemilicu. Držite žicu mirno dok se lem ne stegne. Ako na oba dela već ima dovoljno lema, ne morate da ga dodajete tokom spajanja.</p>
+  </div>
+  <video controls playsinline preload="none" width="864" height="720"
+         aria-labelledby="naslov-videa" aria-describedby="opis-videa"
+         poster="/assets/images/blog/neon-flex/lemljenje-spoja.webp"
+         src="/assets/videos/blog/neon-flex/lemljenje-spoja.mp4">
+    <a href="/assets/videos/blog/neon-flex/lemljenje-spoja.mp4">Pogledajte snimak lemljenja (MP4)</a>
+  </video>
+</section>
 
 <div class="guide-group">
   <ol start="8">
